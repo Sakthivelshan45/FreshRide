@@ -62,7 +62,7 @@ export default function OrderSummary({ orderId }: { orderId: string | null }) {
   return (
     <div className="bg-white border border-silver p-5 mb-6 text-left">
       <div className="flex justify-between gap-4 text-sm mb-3">
-        <span className="text-green-secondary">Order</span>
+        <span className="text-green-secondary">Order number</span>
         <span className="font-mono text-navy-dark">{summary.orderNumber}</span>
       </div>
       <div className="flex justify-between gap-4 text-sm mb-3">

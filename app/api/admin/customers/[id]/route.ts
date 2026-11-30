@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { isRevenueOrder } from '@/lib/admin/dashboard-data'
 import { z } from 'zod'
 
 const customerIdSchema = z.string().uuid()
@@ -82,6 +83,60 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Could not load customer orders.' }, { status: 500 })
   }
 
+  const spendOrders: Array<{
+    id: string
+    total: number
+    status: string
+    fulfillment_status: string
+  }> = []
+  for (let offset = 0; ; offset += 1000) {
+    const { data: customerOrders, error: spendOrdersError } = await supabaseAdmin
+      .from('orders')
+      .select('id, total, status, fulfillment_status')
+      .eq('user_id', customerId)
+      .order('id')
+      .range(offset, offset + 999)
+
+    if (spendOrdersError) {
+      console.error('Customer lifetime spending order lookup failed:', spendOrdersError)
+      return NextResponse.json({ error: 'Could not load customer spending totals.' }, { status: 500 })
+    }
+
+    for (const order of customerOrders) {
+      if (order.status === 'paid') {
+        spendOrders.push({
+          id: order.id,
+          total: Number(order.total ?? 0),
+          status: order.status,
+          fulfillment_status: order.fulfillment_status,
+        })
+      }
+    }
+    if (customerOrders.length < 1000) break
+  }
+
+  const paymentStatuses = new Map<string, string>()
+  for (let offset = 0; offset < spendOrders.length; offset += 200) {
+    const ids = spendOrders.slice(offset, offset + 200).map((order) => order.id)
+    const { data: payments, error: paymentsError } = await supabaseAdmin
+      .from('payments')
+      .select('order_id, status, created_at')
+      .in('order_id', ids)
+      .order('created_at', { ascending: false })
+
+    if (paymentsError) {
+      console.error('Customer lifetime spending payment lookup failed:', paymentsError)
+      return NextResponse.json({ error: 'Could not load customer spending totals.' }, { status: 500 })
+    }
+
+    for (const payment of payments) {
+      if (!paymentStatuses.has(payment.order_id)) paymentStatuses.set(payment.order_id, payment.status)
+    }
+  }
+
+  const totalSpent = spendOrders.reduce((sum, order) =>
+    isRevenueOrder(order, paymentStatuses.get(order.id)) ? sum + order.total : sum, 0)
+
   const orderIds = orders.map((order) => order.id)
   const itemsByOrder = new Map<string, {
     variant_name: string
@@ -139,6 +194,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     },
     addresses,
     order_count: orderCount ?? 0,
+    total_spent: totalSpent,
     orders: orders.map((order) => ({
       ...order,
       items: itemsByOrder.get(order.id) ?? [],

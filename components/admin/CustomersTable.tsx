@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp, Search, Users } from 'lucide-react'
 import CustomerDetailsDialog from '@/components/admin/CustomerDetailsDialog'
 import { useRealtimeTable, type AdminRealtimeChange, type AdminRealtimeListener } from '@/lib/hooks/useRealtimeTable'
 import { useInitialRows } from '@/lib/hooks/useInitialRows'
+import { formatPrice } from '@/lib/utils/helpers'
 
 export type CustomerRow = {
   id: string
@@ -15,12 +16,13 @@ export type CustomerRow = {
   avatar_url: string | null
   phone: string | null
   orders: number
+  total_spent: number
   is_admin: boolean
   created_at: string
 }
 
 type RoleFilter = 'all' | 'admin' | 'customer'
-type SortKey = 'orders' | 'joined'
+type SortKey = 'orders' | 'joined' | 'total_spent'
 type SortDirection = 'asc' | 'desc'
 
 function getInitials(name: string | null, email: string | null) {
@@ -121,10 +123,16 @@ function SortHeader({
   )
 }
 
-export default function CustomersTable({ customers }: { customers: CustomerRow[] }) {
+export default function CustomersTable({
+  customers,
+  initialSearch = '',
+}: {
+  customers: CustomerRow[]
+  initialSearch?: string
+}) {
   const router = useRouter()
   const [customerRows, setCustomerRows] = useInitialRows(customers)
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(initialSearch)
   const [role, setRole] = useState<RoleFilter>('all')
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null)
   const [detailsRefreshKey, setDetailsRefreshKey] = useState(0)
@@ -136,8 +144,9 @@ export default function CustomersTable({ customers }: { customers: CustomerRow[]
   const refreshCustomer = useCallback(async (customerId: string) => {
     const response = await fetch(`/api/admin/customers/${customerId}`, { cache: 'no-store' })
     const result = await response.json() as {
-      customer?: Omit<CustomerRow, 'orders'>
+      customer?: Omit<CustomerRow, 'orders' | 'total_spent'>
       order_count?: number
+      total_spent?: number
       error?: string
     }
 
@@ -152,6 +161,7 @@ export default function CustomersTable({ customers }: { customers: CustomerRow[]
     const refreshedCustomer: CustomerRow = {
       ...result.customer,
       orders: result.order_count ?? 0,
+      total_spent: result.total_spent ?? 0,
     }
     setCustomerRows((current) => {
       const existingIndex = current.findIndex((customer) => customer.id === customerId)
@@ -244,7 +254,9 @@ export default function CustomersTable({ customers }: { customers: CustomerRow[]
     const difference =
       sort.key === 'orders'
         ? a.orders - b.orders
-        : new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        : sort.key === 'total_spent'
+          ? a.total_spent - b.total_spent
+          : new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
     return sort.direction === 'asc' ? difference : -difference
   })
 
@@ -323,13 +335,14 @@ export default function CustomersTable({ customers }: { customers: CustomerRow[]
         ) : (
           <>
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[900px] table-fixed text-sm">
+              <table className="w-full min-w-[1040px] table-fixed text-sm">
                 <colgroup>
-                  <col className="w-[36%]" />
-                  <col className="w-[21%]" />
-                  <col className="w-[12%]" />
-                  <col className="w-[13%]" />
+                  <col className="w-[30%]" />
                   <col className="w-[18%]" />
+                  <col className="w-[10%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[12%]" />
+                  <col className="w-[16%]" />
                 </colgroup>
                 <thead className="sticky top-0 z-10 bg-[#F3F7F5]">
                   <tr>
@@ -342,6 +355,13 @@ export default function CustomersTable({ customers }: { customers: CustomerRow[]
                     <SortHeader
                       label="Orders"
                       sortKey="orders"
+                      activeSort={sort}
+                      onSort={changeSort}
+                      align="right"
+                    />
+                    <SortHeader
+                      label="Total spent"
+                      sortKey="total_spent"
                       activeSort={sort}
                       onSort={changeSort}
                       align="right"
@@ -385,6 +405,9 @@ export default function CustomersTable({ customers }: { customers: CustomerRow[]
                         <td className="px-6 py-2 align-middle text-green-secondary">{formatPhone(customer.phone)}</td>
                         <td className={`px-6 py-2 text-right align-middle tabular-nums ${customer.orders === 0 ? 'text-gray-500' : 'font-medium text-navy-dark'}`}>
                           {customer.orders}
+                        </td>
+                        <td className={`px-6 py-2 text-right align-middle tabular-nums ${customer.total_spent === 0 ? 'text-gray-500' : 'font-medium text-navy-dark'}`}>
+                          {formatPrice(customer.total_spent)}
                         </td>
                         <td className="px-6 py-2 align-middle"><RoleBadge isAdmin={customer.is_admin} /></td>
                         <td className="px-6 py-2 align-middle text-green-secondary">
@@ -430,6 +453,12 @@ export default function CustomersTable({ customers }: { customers: CustomerRow[]
                         <dt className="text-xs text-gray-600">Orders</dt>
                         <dd className={`mt-0.5 tabular-nums ${customer.orders === 0 ? 'text-gray-500' : 'font-medium text-navy-dark'}`}>
                           {customer.orders}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-gray-600">Total spent</dt>
+                        <dd className={`mt-0.5 tabular-nums ${customer.total_spent === 0 ? 'text-gray-500' : 'font-medium text-navy-dark'}`}>
+                          {formatPrice(customer.total_spent)}
                         </dd>
                       </div>
                       <div className="col-span-2">

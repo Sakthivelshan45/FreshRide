@@ -5,10 +5,17 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { ArrowLeft } from 'lucide-react'
 import CustomersTable, { type CustomerRow } from '@/components/admin/CustomersTable'
+import { isRevenueOrder } from '@/lib/admin/dashboard-data'
 
 export const metadata: Metadata = { title: 'Customers | Admin' }
 
-export default async function AdminCustomersPage() {
+export default async function AdminCustomersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const params = await searchParams
+  const initialSearch = typeof params.search === 'string' ? params.search : ''
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/account/login')
@@ -72,11 +79,19 @@ export default async function AdminCustomersPage() {
   }
 
   const orderCounts = new Map<string, number>()
+  const spendByCustomer = new Map<string, number>()
+  const paidOrders: Array<{
+    id: string
+    user_id: string
+    total: number
+    status: string
+    fulfillment_status: string
+  }> = []
   const orderPageSize = 1000
   for (let offset = 0; ; offset += orderPageSize) {
     const { data: orders, error: ordersError } = await supabaseAdmin
       .from('orders')
-      .select('user_id')
+      .select('id, user_id, total, status, fulfillment_status')
       .order('id')
       .range(offset, offset + orderPageSize - 1)
 
@@ -88,9 +103,43 @@ export default async function AdminCustomersPage() {
     for (const order of orders) {
       if (order.user_id) {
         orderCounts.set(order.user_id, (orderCounts.get(order.user_id) ?? 0) + 1)
+        if (order.status === 'paid') {
+          paidOrders.push({
+            id: order.id,
+            user_id: order.user_id,
+            total: Number(order.total ?? 0),
+            status: order.status,
+            fulfillment_status: order.fulfillment_status,
+          })
+        }
       }
     }
     if (orders.length < orderPageSize) break
+  }
+
+  const paymentStatuses = new Map<string, string>()
+  for (let offset = 0; offset < paidOrders.length; offset += 200) {
+    const ids = paidOrders.slice(offset, offset + 200).map((order) => order.id)
+    const { data: payments, error: paymentsError } = await supabaseAdmin
+      .from('payments')
+      .select('order_id, status, created_at')
+      .in('order_id', ids)
+      .order('created_at', { ascending: false })
+
+    if (paymentsError) {
+      console.error('Admin customer spending payment lookup failed:', paymentsError)
+      throw new Error('Could not load customer spending totals.')
+    }
+
+    for (const payment of payments) {
+      if (!paymentStatuses.has(payment.order_id)) paymentStatuses.set(payment.order_id, payment.status)
+    }
+  }
+
+  for (const order of paidOrders) {
+    if (isRevenueOrder(order, paymentStatuses.get(order.id))) {
+      spendByCustomer.set(order.user_id, (spendByCustomer.get(order.user_id) ?? 0) + order.total)
+    }
   }
 
   const customerRows: CustomerRow[] = customers.map((customer) => ({
@@ -100,6 +149,7 @@ export default async function AdminCustomersPage() {
     avatar_url: customer.avatar_path ? avatarUrls.get(customer.avatar_path) ?? null : null,
     phone: customer.phone,
     orders: orderCounts.get(customer.id) ?? 0,
+    total_spent: spendByCustomer.get(customer.id) ?? 0,
     is_admin: customer.is_admin,
     created_at: customer.created_at,
   }))
@@ -123,7 +173,7 @@ export default async function AdminCustomersPage() {
             <span className="hidden sm:inline">Dashboard</span>
           </Link>
         </div>
-        <CustomersTable customers={customerRows} />
+        <CustomersTable customers={customerRows} initialSearch={initialSearch} />
       </div>
     </div>
   )

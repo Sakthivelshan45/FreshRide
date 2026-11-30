@@ -1,218 +1,312 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
-import { formatPrice } from '@/lib/utils/helpers'
-import { Package, ShoppingBag, MessageSquare, TrendingUp, CheckCircle, AlertCircle } from 'lucide-react'
-import AdminDashboardRealtime from '@/components/admin/AdminDashboardRealtime'
+import AdminDashboard, { type DashboardOrder, type DashboardProduct } from '@/components/admin/AdminDashboard'
+import {
+  getDashboardDateRange,
+  isRevenueOrder,
+  type RevenueOrder,
+} from '@/lib/admin/dashboard-data'
 
-export const metadata: Metadata = { title: 'Admin Dashboard | Butterfly Fresh Ride' }
+export const metadata: Metadata = { title: 'Dashboard | Admin' }
 export const dynamic = 'force-dynamic'
 
-const ORDER_PAGE_SIZE = 1000
-const REVENUE_PAGE_CONCURRENCY = 4
+const PAGE_SIZE = 1000
+const ORDER_QUERY_FIELDS =
+  'id, order_number, customer_name, customer_phone, total, status, fulfillment_status, payment_method, created_at'
 
-async function getTotalPaidRevenue(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  paidOrderCount: number
+type OrderSummary = RevenueOrder & {
+  order_number: string
+  customer_name: string
+  customer_phone: string
+  payment_method: 'razorpay' | 'cod'
+  created_at: string
+}
+
+async function loadOrdersInRange(
+  supabaseAdmin: ReturnType<typeof createAdminClient>,
+  start: string,
+  end: string
 ) {
-  let total = 0
-  const pageCount = Math.ceil(paidOrderCount / ORDER_PAGE_SIZE)
+  const rows: OrderSummary[] = []
 
-  for (let firstPage = 0; firstPage < pageCount; firstPage += REVENUE_PAGE_CONCURRENCY) {
-    const pageRequests = Array.from(
-      { length: Math.min(REVENUE_PAGE_CONCURRENCY, pageCount - firstPage) },
-      (_, index) => {
-        const from = (firstPage + index) * ORDER_PAGE_SIZE
-        return supabase
-          .from('orders')
-          .select('total')
-          .eq('status', 'paid')
-          .order('id', { ascending: true })
-          .range(from, from + ORDER_PAGE_SIZE - 1)
-      }
-    )
-    const pages = await Promise.all(pageRequests)
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await supabaseAdmin
+      .from('orders')
+      .select(ORDER_QUERY_FIELDS)
+      .gte('created_at', start)
+      .lt('created_at', end)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .range(offset, offset + PAGE_SIZE - 1)
 
-    for (const page of pages) {
-      if (page.error) throw page.error
-      total += (page.data ?? []).reduce((sum, order) => sum + Number(order.total ?? 0), 0)
+    if (error) {
+      console.error('Admin dashboard order analytics load failed:', error)
+      throw new Error('Could not load sales analytics.')
+    }
+
+    rows.push(...(data as OrderSummary[]))
+    if (data.length < PAGE_SIZE) break
+  }
+
+  return rows
+}
+
+async function loadPaymentStatuses(
+  supabaseAdmin: ReturnType<typeof createAdminClient>,
+  orderIds: string[]
+) {
+  const statuses = new Map<string, string>()
+
+  for (let offset = 0; offset < orderIds.length; offset += 200) {
+    const ids = orderIds.slice(offset, offset + 200)
+    const { data, error } = await supabaseAdmin
+      .from('payments')
+      .select('order_id, status, created_at')
+      .in('order_id', ids)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+
+    if (error) {
+      console.error('Admin dashboard payment status load failed:', error)
+      throw new Error('Could not load payment analytics.')
+    }
+
+    for (const payment of data) {
+      if (!statuses.has(payment.order_id)) statuses.set(payment.order_id, payment.status)
     }
   }
 
-  return total
+  return statuses
 }
 
-export default async function AdminDashboard() {
+function getDateKey(value: string) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date(value))
+  const values = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]))
+  return `${values.year}-${values.month}-${values.day}`
+}
+
+function getDateLabel(value: string, dayCount: number) {
+  const date = new Date(`${value}T00:00:00+05:30`)
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: dayCount > 365 ? '2-digit' : undefined,
+    timeZone: 'Asia/Kolkata',
+  }).format(date)
+}
+
+export default async function AdminDashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const params = await searchParams
+  const getParam = (key: string) => typeof params[key] === 'string' ? params[key] as string : undefined
+  const dateRange = getDashboardDateRange(getParam('period'), getParam('from'), getParam('to'))
+
   const supabase = await createClient()
-
   const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/account/login')
 
-  const { data: profile } = user
-    ? await supabase
-        .from('profiles')
-        .select('full_name')
-        .eq('id', user.id)
-        .maybeSingle()
-    : { data: null }
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('full_name, is_admin')
+    .eq('id', user.id)
+    .single()
 
-  const metadataName =
-    typeof user?.user_metadata?.full_name === 'string'
-      ? user.user_metadata.full_name
-      : ''
+  if (profileError || !profile?.is_admin) redirect('/account')
 
-  const displayName =
-    profile?.full_name?.trim() ||
-    metadataName.trim() ||
-    user?.email?.split('@')[0] ||
-    'Admin'
-
+  const supabaseAdmin = createAdminClient()
   const [
-    { data: orders, error: ordersError },
-    { data: products, error: productsError },
-    { count: enquiryCount, error: enquiryCountError },
-    { count: totalOrderCount, error: totalOrderCountError },
-    { count: pendingOrderCount, error: pendingOrderCountError },
-    { count: activeProductCount, error: activeProductCountError },
-    { count: paidOrderCount, error: paidOrderCountError },
+    periodOrders,
+    { data: recentData, error: recentError },
+    { data: productsData, error: productsError },
+    { count: pendingOrderCount, error: pendingError },
+    { count: activeProductCount, error: activeProductError },
   ] = await Promise.all([
-    supabase.from('orders').select('id, total, status, fulfillment_status, created_at, customer_name, order_number').order('created_at', { ascending: false }).limit(5),
-    supabase.from('products').select('id, name, slug, is_active, product_variants(price, is_active)'),
-    supabase.from('business_enquiries').select('id', { count: 'exact', head: true }).eq('status', 'new'),
-    supabase.from('orders').select('id', { count: 'exact', head: true }),
-    supabase.from('orders').select('id', { count: 'exact', head: true }).eq('fulfillment_status', 'pending'),
-    supabase.from('products').select('id', { count: 'exact', head: true }).eq('is_active', true),
-    supabase.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'paid'),
+    loadOrdersInRange(supabaseAdmin, dateRange.previousStartInclusive, dateRange.endExclusive),
+    supabaseAdmin
+      .from('orders')
+      .select(`${ORDER_QUERY_FIELDS}, order_items(product_name, variant_name, quantity)`)
+      .order('created_at', { ascending: false })
+      .limit(100),
+    supabaseAdmin
+      .from('products')
+      .select('id, name, slug, is_active, product_variants(id, name, price, stock, is_active), product_images(url, alt, is_primary)')
+      .order('created_at', { ascending: false }),
+    supabaseAdmin.from('orders').select('id', { count: 'exact', head: true }).eq('fulfillment_status', 'pending'),
+    supabaseAdmin.from('products').select('id', { count: 'exact', head: true }).eq('is_active', true),
   ])
 
-  if (ordersError) throw ordersError
-  if (productsError) throw productsError
-  if (enquiryCountError) throw enquiryCountError
-  if (totalOrderCountError) throw totalOrderCountError
-  if (pendingOrderCountError) throw pendingOrderCountError
-  if (activeProductCountError) throw activeProductCountError
-  if (paidOrderCountError) throw paidOrderCountError
-
-  const safeOrders = (orders ?? []) as Array<{ id: string; total: number; status: string; fulfillment_status: string; created_at: string; customer_name: string; order_number: string }>
-  const safeProducts = (products ?? []) as Array<{ id: string; name: string; slug: string; is_active: boolean; product_variants: { price: number; is_active: boolean }[] }>
-
-  const totalRevenue = await getTotalPaidRevenue(supabase, paidOrderCount ?? 0)
-  const pendingOrders = pendingOrderCount ?? 0
-  const activeProducts = activeProductCount ?? 0
-  const comingSoonProducts = safeProducts.filter(p => {
-    const v = p.product_variants?.[0]
-    return v && v.price === 0
-  }).length
-
-  const statusColors: Record<string, string> = {
-    pending: 'bg-amber-100 text-amber-700',
-    confirmed: 'bg-blue-100 text-blue-700',
-    shipped: 'bg-indigo-100 text-indigo-700',
-    delivered: 'bg-green-100 text-green-700',
-    cancelled: 'bg-red-100 text-red-700',
+  if (recentError) {
+    console.error('Admin dashboard recent orders load failed:', recentError)
+    throw new Error('Could not load recent orders.')
+  }
+  if (productsError) {
+    console.error('Admin dashboard product overview load failed:', productsError)
+    throw new Error('Could not load the product overview.')
+  }
+  if (pendingError) {
+    console.error('Admin dashboard pending order count failed:', pendingError)
+    throw new Error('Could not load pending order totals.')
+  }
+  if (activeProductError) {
+    console.error('Admin dashboard active product count failed:', activeProductError)
+    throw new Error('Could not load active product totals.')
   }
 
+  const recentOrders = (recentData ?? []) as Array<OrderSummary & {
+    order_items: { product_name: string | null; variant_name: string; quantity: number }[]
+  }>
+  const orderIds = [...new Set([
+    ...periodOrders.map((order) => order.id),
+    ...recentOrders.map((order) => order.id),
+  ])]
+  const paymentStatuses = await loadPaymentStatuses(supabaseAdmin, orderIds)
+
+  const currentOrders = periodOrders.filter((order) =>
+    order.created_at >= dateRange.startInclusive && order.created_at < dateRange.endExclusive
+  )
+  const previousOrders = periodOrders.filter((order) =>
+    order.created_at >= dateRange.previousStartInclusive && order.created_at < dateRange.previousEndExclusive
+  )
+  const currentRevenueOrders = currentOrders.filter((order) =>
+    isRevenueOrder(order, paymentStatuses.get(order.id))
+  )
+  const previousRevenueOrders = previousOrders.filter((order) =>
+    isRevenueOrder(order, paymentStatuses.get(order.id))
+  )
+  const currentRevenue = currentRevenueOrders.reduce((total, order) => total + Number(order.total ?? 0), 0)
+  const previousRevenue = previousRevenueOrders.reduce((total, order) => total + Number(order.total ?? 0), 0)
+
+  const bucketSize = Math.max(1, Math.ceil(dateRange.dayCount / 90))
+  const buckets = Array.from({ length: Math.ceil(dateRange.dayCount / bucketSize) }, (_, index) => {
+    const date = new Date(`${dateRange.from}T00:00:00Z`)
+    date.setUTCDate(date.getUTCDate() + index * bucketSize)
+    const key = date.toISOString().slice(0, 10)
+    return { date: key, label: getDateLabel(key, dateRange.dayCount), revenue: 0, orders: 0 }
+  })
+
+  for (const order of currentOrders) {
+    const date = getDateKey(order.created_at)
+    const dayIndex = Math.floor(
+      (new Date(`${date}T00:00:00Z`).getTime() - new Date(`${dateRange.from}T00:00:00Z`).getTime()) /
+        86_400_000
+    )
+    const bucket = buckets[Math.floor(dayIndex / bucketSize)]
+    if (!bucket) continue
+    bucket.orders += 1
+  }
+  for (const order of currentRevenueOrders) {
+    const date = getDateKey(order.created_at)
+    const dayIndex = Math.floor(
+      (new Date(`${date}T00:00:00Z`).getTime() - new Date(`${dateRange.from}T00:00:00Z`).getTime()) /
+        86_400_000
+    )
+    const bucket = buckets[Math.floor(dayIndex / bucketSize)]
+    if (bucket) bucket.revenue += Number(order.total ?? 0)
+  }
+
+  const products = (productsData ?? []) as Array<{
+    id: string
+    name: string
+    slug: string
+    is_active: boolean
+    product_variants: { id: string; name: string; price: number; stock: number; is_active: boolean }[]
+    product_images: { url: string; alt: string | null; is_primary: boolean }[]
+  }>
+  const productByVariant = new Map<string, string>()
+  for (const product of products) {
+    for (const variant of product.product_variants ?? []) {
+      productByVariant.set(variant.id, product.id)
+    }
+  }
+
+  const eligibleOrderIds = currentRevenueOrders.map((order) => order.id)
+  const productSales = new Map<string, number>()
+  for (let offset = 0; offset < eligibleOrderIds.length; offset += 100) {
+    const ids = eligibleOrderIds.slice(offset, offset + 100)
+    for (let itemOffset = 0; ; itemOffset += PAGE_SIZE) {
+      const { data, error } = await supabaseAdmin
+        .from('order_items')
+        .select('order_id, variant_id, product_name, quantity')
+        .in('order_id', ids)
+        .range(itemOffset, itemOffset + PAGE_SIZE - 1)
+
+      if (error) {
+        console.error('Admin dashboard product sales load failed:', error)
+        throw new Error('Could not load product sales.')
+      }
+
+      for (const item of data) {
+        const productId = item.variant_id ? productByVariant.get(item.variant_id) : undefined
+        if (productId) {
+          productSales.set(productId, (productSales.get(productId) ?? 0) + item.quantity)
+        }
+      }
+      if (data.length < PAGE_SIZE) break
+    }
+  }
+
+  const dashboardProducts: DashboardProduct[] = products.map((product) => {
+    const primaryImage = product.product_images.find((image) => image.is_primary) ?? product.product_images[0]
+    const activeVariants = product.product_variants.filter((variant) => variant.is_active)
+    const prices = activeVariants.map((variant) => Number(variant.price)).filter((price) => price > 0)
+    const stock = product.product_variants.reduce((sum, variant) => sum + Number(variant.stock ?? 0), 0)
+    return {
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      isActive: product.is_active,
+      imageUrl: primaryImage?.url ?? null,
+      price: prices.length ? Math.min(...prices) : null,
+      stock,
+      unitsSold: productSales.get(product.id) ?? 0,
+      comingSoon: product.product_variants.some((variant) => Number(variant.price) === 0),
+    }
+  }).sort((a, b) => b.unitsSold - a.unitsSold)
+
+  const dashboardOrders: DashboardOrder[] = recentOrders.map((order) => ({
+    id: order.id,
+    orderNumber: order.order_number,
+    customerName: order.customer_name,
+    customerPhone: order.customer_phone,
+    createdAt: order.created_at,
+    total: Number(order.total ?? 0),
+    paymentMethod: order.payment_method,
+    paymentStatus: paymentStatuses.get(order.id) ?? order.status,
+    fulfillmentStatus: order.fulfillment_status,
+    products: order.order_items.map((item) => item.product_name?.trim() || item.variant_name)
+      .filter(Boolean)
+      .join(', '),
+  }))
+
+  const displayName =
+    profile.full_name?.trim() ||
+    (typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name.trim() : '') ||
+    user.email?.split('@')[0] ||
+    'Admin'
+
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
-      <AdminDashboardRealtime />
-      <div className="mb-6 sm:mb-8">
-        <h1 className="font-serif text-2xl sm:text-3xl text-navy-dark mb-1">Dashboard</h1>
-          <p className="text-green-secondary text-sm">
-            Welcome back, {displayName}! Here&apos;s what&apos;s happening in your store.
-          </p>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8">
-        {[
-          { label: 'Total Revenue', value: formatPrice(totalRevenue), icon: TrendingUp, color: 'text-green-primary', bg: 'bg-green-50', note: 'From paid orders' },
-          { label: 'Total Orders', value: String(totalOrderCount ?? 0), icon: ShoppingBag, color: 'text-blue-600', bg: 'bg-blue-50', note: `${pendingOrders} pending` },
-          { label: 'Active Products', value: String(activeProducts), icon: Package, color: 'text-purple-600', bg: 'bg-purple-50', note: `${comingSoonProducts} coming soon` },
-          { label: 'New Enquiries', value: String(enquiryCount ?? 0), icon: MessageSquare, color: 'text-gold-accent', bg: 'bg-amber-50', note: 'Needs follow-up' },
-        ].map((stat) => (
-          <div key={stat.label} className="bg-white border border-silver p-3 sm:p-5 rounded-sm">
-            <div className={`w-8 h-8 sm:w-10 sm:h-10 ${stat.bg} rounded flex items-center justify-center mb-2 sm:mb-3`}>
-              <stat.icon size={18} className={stat.color} />
-            </div>
-            <p className="text-xl sm:text-2xl font-bold text-navy-dark">{stat.value}</p>
-            <p className="text-xs font-medium text-navy-dark mt-1">{stat.label}</p>
-            <p className="text-[11px] text-green-secondary mt-0.5">{stat.note}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-4 sm:gap-6">
-        {/* Recent Orders */}
-        <div className="bg-white border border-silver">
-          <div className="flex items-center justify-between p-5 border-b border-silver">
-            <h2 className="font-medium text-navy-dark">Recent Orders</h2>
-            <Link href="/admin/orders" className="text-xs text-green-primary hover:underline">View all</Link>
-          </div>
-          {safeOrders.length === 0 ? (
-            <div className="p-8 text-center text-sm text-green-secondary">No orders yet.</div>
-          ) : (
-            <div className="divide-y divide-[#E8EEF0]">
-              {safeOrders.slice(0, 5).map((order) => (
-                <div key={order.id} className="flex items-center justify-between px-5 py-3">
-                  <div>
-                    <p className="text-xs font-medium text-navy-dark">{order.customer_name}</p>
-                    <p className="text-[10px] text-green-secondary font-mono">{order.order_number}</p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className={`text-[10px] px-2 py-0.5 ${statusColors[order.fulfillment_status] ?? 'bg-gray-100 text-gray-600'}`}>
-                      {order.fulfillment_status}
-                    </span>
-                    <span className="text-xs font-bold text-navy-dark">{formatPrice(order.total)}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Products Overview */}
-        <div className="bg-white border border-silver">
-          <div className="flex items-center justify-between p-5 border-b border-silver">
-            <h2 className="font-medium text-navy-dark">Products</h2>
-            <Link href="/admin/products" className="text-xs text-green-primary hover:underline">Manage</Link>
-          </div>
-          {safeProducts.length === 0 ? (
-            <div className="p-8 text-center text-sm text-green-secondary">No products found.</div>
-          ) : (
-            <div className="divide-y divide-[#E8EEF0]">
-              {safeProducts.map((product) => {
-                const price = product.product_variants?.[0]?.price ?? 0
-                return (
-                  <div key={product.id} className="flex items-center justify-between px-5 py-3">
-                    <div className="flex items-center gap-2">
-                      {product.is_active
-                        ? <CheckCircle size={14} className="text-green-500 flex-shrink-0" />
-                        : <AlertCircle size={14} className="text-gray-400 flex-shrink-0" />}
-                      <p className="text-xs font-medium text-navy-dark">{product.name}</p>
-                    </div>
-                    <span className="text-xs text-green-secondary">
-                      {price === 0 ? <span className="text-gold-accent font-medium">Coming Soon</span> : formatPrice(price)}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Quick Actions */}
-      <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {[
-          { href: '/admin/products/new', label: '+ Add Product', style: 'bg-green-primary text-white hover:bg-green-secondary' },
-          { href: '/admin/orders', label: '📦 View Orders', style: 'bg-white border border-silver text-navy-dark hover:border-green-primary' },
-          { href: '/admin/enquiries', label: '💬 B2B Enquiries', style: 'bg-white border border-silver text-navy-dark hover:border-green-primary' },
-          { href: '/admin/customers', label: '👥 Customers', style: 'bg-white border border-silver text-navy-dark hover:border-green-primary' },
-        ].map((a) => (
-          <Link key={a.href} href={a.href} className={`text-center text-sm font-medium py-3 px-4 transition-colors ${a.style}`}>
-            {a.label}
-          </Link>
-        ))}
-      </div>
-    </div>
+    <AdminDashboard
+      adminName={displayName}
+      orders={dashboardOrders}
+      products={dashboardProducts}
+      chart={buckets}
+      dateRange={dateRange}
+      currentRevenue={currentRevenue}
+      previousRevenue={previousRevenue}
+      currentOrderCount={currentOrders.length}
+      previousOrderCount={previousOrders.length}
+      pendingOrderCount={pendingOrderCount ?? 0}
+      activeProductCount={activeProductCount ?? 0}
+    />
   )
 }

@@ -35,11 +35,6 @@ function OrderSuccessContent() {
         <p className="text-green-secondary mb-2">
           Thank you for your purchase. Your payment has been verified successfully.
         </p>
-        {orderId && (
-          <p className="font-mono text-sm bg-white border border-silver px-4 py-2 inline-block mb-6 text-navy-dark">
-            Order ID: {orderId}
-          </p>
-        )}
         <OrderSummary orderId={orderId} />
 
         <div className="bg-white border border-silver p-6 mb-8 text-left">

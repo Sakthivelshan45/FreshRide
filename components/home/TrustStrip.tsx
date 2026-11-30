@@ -6,7 +6,7 @@ import { Truck, Package, RefreshCw, Headphones } from 'lucide-react'
 const highlights = [
   {
     icon: Package,
-    title: '3-Piece Kit',
+    title: '3-Piece Integrated Kit',
     desc: 'Bedsheet + Pillow Cover + Blanket',
   },
   {
@@ -16,7 +16,7 @@ const highlights = [
   },
   {
     icon: RefreshCw,
-    title: 'Single-Use Convenience',
+    title: 'Multi-Use Convenience',
     desc: 'Fresh bedding for every journey',
   },
   {
@@ -28,7 +28,7 @@ const highlights = [
 
 export default function TrustStrip() {
   return (
-    <section className="bg-green-primary mt-12 py-10" aria-label="Key highlights">
+    <section className="bg-green-primary mt-0 py-10" aria-label="Key highlights">
       <div className="container-wide">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {highlights.map((item, i) => (

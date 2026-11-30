@@ -1,137 +1,158 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import {
-  LayoutDashboard, Package, ShoppingBag,
-  Users, MessageSquare, Settings, ExternalLink, LogOut, Menu, X
+  LayoutDashboard,
+  MessageSquare,
+  Package,
+  ShoppingBag,
+  Settings,
+  Users,
+  CreditCard,
+  ExternalLink,
+  Menu,
+  X,
 } from 'lucide-react'
+import AdminSignOutButton from '@/components/admin/AdminSignOutButton'
 
-const navItems = [
-  { href: '/admin', icon: LayoutDashboard, label: 'Dashboard' },
-  { href: '/admin/products', icon: Package, label: 'Products' },
-  { href: '/admin/orders', icon: ShoppingBag, label: 'Orders' },
-  { href: '/admin/customers', icon: Users, label: 'Customers' },
-  { href: '/admin/enquiries', icon: MessageSquare, label: 'Enquiries' },
-  { href: '/admin/content', icon: Settings, label: 'Content' },
+const navGroups = [
+  {
+    label: 'Overview',
+    items: [{ href: '/admin', icon: LayoutDashboard, label: 'Dashboard' }],
+  },
+  {
+    label: 'Store management',
+    items: [
+      { href: '/admin/orders', icon: ShoppingBag, label: 'Orders' },
+      { href: '/admin/products', icon: Package, label: 'Products' },
+      { href: '/admin/customers', icon: Users, label: 'Customers' },
+    ],
+  },
+  {
+    label: 'Sales & operations',
+    items: [
+      { href: '/admin/payments', icon: CreditCard, label: 'Payments' },
+      { href: '/admin/enquiries', icon: MessageSquare, label: 'B2B enquiries' },
+    ],
+  },
+  {
+    label: 'Configuration',
+    items: [{ href: '/admin/content', icon: Settings, label: 'Website content' }],
+  },
 ]
 
 export default function AdminSidebar() {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
 
-  // Close sidebar on route change (mobile)
   useEffect(() => {
-    setOpen(false)
-  }, [pathname])
-
-  // Prevent body scroll when mobile sidebar is open
-  useEffect(() => {
-    if (open) {
-      document.body.style.overflow = 'hidden'
-    } else {
-      document.body.style.overflow = ''
-    }
+    document.body.style.overflow = open ? 'hidden' : ''
     return () => { document.body.style.overflow = '' }
   }, [open])
 
   return (
     <>
-      {/* Mobile top bar */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-navy-dark flex items-center justify-between px-4 py-3 border-b border-[#2A3A47]">
-        <div className="flex items-center gap-3">
-          <div className="relative w-7 h-7 flex-shrink-0">
-            <Image src="/images/logo.png" alt="Logo" fill sizes="28px" className="object-contain" />
-          </div>
-          <div>
-            <p className="text-white text-xs font-bold tracking-widest">BUTTERFLY</p>
-            <p className="text-green-light text-[9px] tracking-widest">ADMIN PANEL</p>
-          </div>
-        </div>
+      <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-white/10 bg-[#1F4D3A] px-4 lg:hidden">
+        <Link href="/admin" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+          <span className="relative h-8 w-8 shrink-0">
+            <Image src="/images/logo.png" alt="" fill sizes="32px" className="object-contain" />
+          </span>
+          <span>
+            <span className="block text-xs font-bold tracking-widest text-white">BUTTERFLY</span>
+            <span className="block text-[9px] tracking-widest text-green-100">STORE ADMIN</span>
+          </span>
+        </Link>
         <button
-          onClick={() => setOpen(!open)}
-          className="text-white p-1.5 hover:bg-[#2A3A47] rounded transition-colors"
-          aria-label={open ? 'Close menu' : 'Open menu'}
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          aria-controls="admin-navigation"
+          aria-label={open ? 'Close admin navigation' : 'Open admin navigation'}
+          className="rounded-lg p-2 text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
-          {open ? <X size={22} /> : <Menu size={22} />}
+          {open ? <X aria-hidden="true" size={20} /> : <Menu aria-hidden="true" size={20} />}
         </button>
       </div>
 
-      {/* Backdrop (mobile) */}
       {open && (
-        <div
-          className="lg:hidden fixed inset-0 bg-black/50 z-40"
+        <button
+          type="button"
+          aria-label="Close admin navigation"
+          className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden"
           onClick={() => setOpen(false)}
         />
       )}
 
-      {/* Sidebar */}
-      <aside className={`
-        w-64 lg:w-56 bg-navy-dark min-h-screen flex flex-col fixed top-0 left-0 z-50
-        transition-transform duration-300 ease-in-out
-        ${open ? 'translate-x-0' : '-translate-x-full'}
-        lg:translate-x-0 lg:z-30
-      `}>
-        {/* Logo */}
-        <div className="p-5 border-b border-[#2A3A47] flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="relative w-8 h-8 flex-shrink-0">
-              <Image src="/images/logo.png" alt="Logo" fill sizes="32px" className="object-contain" />
-            </div>
-            <div>
-              <p className="text-white text-xs font-bold tracking-widest">BUTTERFLY</p>
-              <p className="text-green-light text-[9px] tracking-widest">ADMIN PANEL</p>
-            </div>
-          </div>
+      <aside
+        id="admin-navigation"
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(18rem,88vw)] flex-col border-r border-white/10 bg-[#1F4D3A] text-white transition-transform duration-200 motion-reduce:transition-none lg:w-60 ${
+          open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
+        <div className="flex h-[72px] items-center gap-3 border-b border-white/10 px-5">
+          <span className="relative h-9 w-9 shrink-0">
+            <Image src="/images/logo.png" alt="" fill sizes="36px" className="object-contain" />
+          </span>
+          <span>
+            <span className="block text-xs font-bold tracking-widest">BUTTERFLY</span>
+            <span className="mt-0.5 block text-[9px] tracking-widest text-green-100">FRESHRIDE ADMIN</span>
+          </span>
           <button
+            type="button"
             onClick={() => setOpen(false)}
-            className="lg:hidden text-green-light hover:text-white p-1 transition-colors"
-            aria-label="Close menu"
+            aria-label="Close admin navigation"
+            className="ml-auto rounded p-1 text-green-100 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white lg:hidden"
           >
-            <X size={18} />
+            <X aria-hidden="true" size={17} />
           </button>
         </div>
 
-        {/* Nav */}
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {navItems.map(({ href, icon: Icon, label }) => {
-            const active = pathname === href || (href !== '/admin' && pathname.startsWith(href))
-            return (
-              <Link
-                key={href}
-                href={href}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded text-sm transition-colors ${
-                  active
-                    ? 'bg-green-primary text-white'
-                    : 'text-green-light hover:bg-[#2A3A47] hover:text-white'
-                }`}
-              >
-                <Icon size={16} />
-                {label}
-              </Link>
-            )
-          })}
+        <nav aria-label="Admin navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
+          {navGroups.map((group) => (
+            <section key={group.label}>
+              <h2 className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-green-100/75">
+                {group.label}
+              </h2>
+              <ul className="space-y-1">
+                {group.items.map(({ href, icon: Icon, label }) => {
+                  const active = pathname === href || (href !== '/admin' && pathname.startsWith(href))
+                  return (
+                    <li key={href}>
+                      <Link
+                        href={href}
+                        onClick={() => setOpen(false)}
+                        aria-current={active ? 'page' : undefined}
+                        className={`flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                          active
+                            ? 'bg-white/15 text-white shadow-sm'
+                            : 'text-green-50/85 hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        <Icon aria-hidden="true" size={17} strokeWidth={1.8} />
+                        {label}
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          ))}
         </nav>
 
-        {/* Bottom */}
-        <div className="p-3 border-t border-[#2A3A47] space-y-1">
+        <div className="space-y-1 border-t border-white/10 p-3">
           <Link
             href="/"
             target="_blank"
-            className="flex items-center gap-3 px-3 py-2.5 text-green-light hover:text-white text-sm transition-colors"
+            rel="noopener noreferrer"
+            className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-green-50/85 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
           >
-            <ExternalLink size={16} />
-            View Store
+            <ExternalLink aria-hidden="true" size={16} />
+            View store
           </Link>
-          <Link
-            href="/account"
-            className="flex items-center gap-3 px-3 py-2.5 text-green-light hover:text-white text-sm transition-colors"
-          >
-            <LogOut size={16} />
-            Sign Out
-          </Link>
+          <AdminSignOutButton />
         </div>
       </aside>
     </>
