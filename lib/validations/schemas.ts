@@ -88,6 +88,11 @@ export const adminProductSchema = z.object({
   compare_price: z.number().finite().min(0).max(99999999.99).nullable(),
   stock: z.number().int().min(0).max(2147483647),
   image_url: z.string().trim().max(2048).optional().default(''),
+  images: z.array(z.object({
+    id: z.string().uuid().optional(),
+    url: z.string().trim().min(1).max(2048),
+    alt: z.string().trim().max(500).nullable().optional(),
+  })).max(10).optional(),
 })
 
 export const contactPageContentSchema = z.object({

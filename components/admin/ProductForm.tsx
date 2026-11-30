@@ -1,19 +1,28 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
-import { Save, ArrowLeft, Loader2 } from 'lucide-react'
+import { Save, ArrowLeft, Loader2, Star, Trash2, ArrowUp, ArrowDown, Plus } from 'lucide-react'
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024
+const MAX_PRODUCT_IMAGES = 10
+
+type EditableImage = {
+  id?: string
+  url: string
+  alt: string | null
+  file?: File
+  previewUrl?: string
+}
 
 type Product = {
   id: string; name: string; slug: string
   short_description: string | null; description: string | null
   is_active: boolean; category: string | null; feature_tags: string[] | null
   product_variants: { price: number; compare_price: number | null; stock: number; is_active: boolean }[]
-  product_images?: { url: string; alt: string | null; is_primary: boolean }[]
+  product_images?: { id: string; url: string; alt: string | null; is_primary: boolean; sort_order: number }[]
 }
 
 export default function ProductForm({ product }: { product?: Product }) {
@@ -25,14 +34,21 @@ export default function ProductForm({ product }: { product?: Product }) {
   const [uploadingImage, setUploadingImage] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
-  const [imageFile, setImageFile] = useState<File | null>(null)
-  const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [images, setImages] = useState<EditableImage[]>(() =>
+    (product?.product_images ?? [])
+      .slice()
+      .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.sort_order - b.sort_order)
+      .map(({ id, url, alt }) => ({ id, url, alt }))
+  )
+  const [imageUrlInput, setImageUrlInput] = useState('')
+  const previewUrls = useRef(new Set<string>())
 
   useEffect(() => {
+    const objectUrls = previewUrls.current
     return () => {
-      if (imagePreview) URL.revokeObjectURL(imagePreview)
+      objectUrls.forEach((url) => URL.revokeObjectURL(url))
     }
-  }, [imagePreview])
+  }, [])
 
   const [form, setForm] = useState({
     name: product?.name ?? '',
@@ -45,7 +61,6 @@ export default function ProductForm({ product }: { product?: Product }) {
     price: variant?.price ?? 0,
     compare_price: variant?.compare_price ?? '',
     stock: variant?.stock ?? 0,
-    image_url: '',
   })
 
   const set = (field: string, value: string | boolean | number) =>
@@ -55,23 +70,67 @@ export default function ProductForm({ product }: { product?: Product }) {
     name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 
   const handleImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setError('Choose a JPEG, PNG, or WebP image.')
-      event.target.value = ''
+    const files = Array.from(event.target.files ?? [])
+    event.target.value = ''
+    if (!files.length) return
+    if (images.length + files.length > MAX_PRODUCT_IMAGES) {
+      setError(`A product can have up to ${MAX_PRODUCT_IMAGES} images.`)
       return
     }
-    if (file.size === 0 || file.size > MAX_IMAGE_SIZE) {
+
+    const invalidFile = files.find((file) => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+    if (invalidFile) {
+      setError('Choose a JPEG, PNG, or WebP image.')
+      return
+    }
+    const oversizedFile = files.find((file) => file.size === 0 || file.size > MAX_IMAGE_SIZE)
+    if (oversizedFile) {
       setError('Image must be larger than 0 bytes and no more than 5 MB.')
-      event.target.value = ''
       return
     }
 
     setError('')
-    setImageFile(file)
-    setImagePreview(URL.createObjectURL(file))
+    const additions = files.map((file) => {
+      const previewUrl = URL.createObjectURL(file)
+      previewUrls.current.add(previewUrl)
+      return { url: '', alt: null, file, previewUrl }
+    })
+    setImages((current) => [...current, ...additions])
+  }
+
+  const addImageUrl = () => {
+    const url = imageUrlInput.trim()
+    if (!url) return
+    if (!url.startsWith('/') && !/^https?:\/\//i.test(url)) {
+      setError('Enter an image URL beginning with / or https://.')
+      return
+    }
+    if (images.length >= MAX_PRODUCT_IMAGES) {
+      setError(`A product can have up to ${MAX_PRODUCT_IMAGES} images.`)
+      return
+    }
+    setError('')
+    setImages((current) => [...current, { url, alt: null }])
+    setImageUrlInput('')
+  }
+
+  const removeImage = (index: number) => {
+    const image = images[index]
+    if (image?.previewUrl) {
+      URL.revokeObjectURL(image.previewUrl)
+      previewUrls.current.delete(image.previewUrl)
+    }
+    setImages((current) => current.filter((_, currentIndex) => currentIndex !== index))
+  }
+
+  const moveImageTo = (index: number, targetIndex: number) => {
+    if (targetIndex < 0 || targetIndex >= images.length) return
+    setImages((current) => {
+      const reordered = [...current]
+      const [image] = reordered.splice(index, 1)
+      reordered.splice(targetIndex, 0, image)
+      return reordered
+    })
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -83,35 +142,43 @@ export default function ProductForm({ product }: { product?: Product }) {
     const method = isEdit ? 'PATCH' : 'POST'
 
     try {
-      let imageUrl = form.image_url.trim()
-      if (imageFile) {
-        setUploadingImage(true)
-        const uploadForm = new FormData()
-        uploadForm.set('file', imageFile)
-        const uploadResponse = await fetch('/api/admin/products/upload-image', {
-          method: 'POST',
-          body: uploadForm,
-        })
-        const uploadResult: unknown = await uploadResponse.json()
-        const uploadData =
-          typeof uploadResult === 'object' && uploadResult !== null
-            ? (uploadResult as Record<string, unknown>)
-            : {}
+      const savedImages: { id?: string; url: string; alt: string | null }[] = []
+      for (const image of images) {
+        let url = image.url
+        if (image.file) {
+          setUploadingImage(true)
+          const uploadForm = new FormData()
+          uploadForm.set('file', image.file)
+          const uploadResponse = await fetch('/api/admin/products/upload-image', {
+            method: 'POST',
+            body: uploadForm,
+          })
+          const uploadResult: unknown = await uploadResponse.json()
+          const uploadData =
+            typeof uploadResult === 'object' && uploadResult !== null
+              ? (uploadResult as Record<string, unknown>)
+              : {}
 
-        if (!uploadResponse.ok || typeof uploadData.url !== 'string') {
-          setError(
-            typeof uploadData.error === 'string'
-              ? uploadData.error
-              : `Could not upload image (HTTP ${uploadResponse.status}). Please try again.`
-          )
-          return
+          if (!uploadResponse.ok || typeof uploadData.url !== 'string') {
+            setError(
+              typeof uploadData.error === 'string'
+                ? uploadData.error
+                : `Could not upload image (HTTP ${uploadResponse.status}). Please try again.`
+            )
+            return
+          }
+          url = uploadData.url
         }
-        imageUrl = uploadData.url
+        savedImages.push({
+          ...(image.id ? { id: image.id } : {}),
+          url,
+          alt: image.alt,
+        })
       }
 
       const payload = {
         ...form,
-        image_url: imageUrl,
+        images: savedImages,
         feature_tags: form.feature_tags.split(',').map(t => t.trim()).filter(Boolean),
         price: Number(form.price),
         compare_price: form.compare_price ? Number(form.compare_price) : null,
@@ -235,41 +302,81 @@ export default function ProductForm({ product }: { product?: Product }) {
         </div>
       </div>
 
-      {/* Image */}
+      {/* Product gallery */}
       <div className="bg-white border border-silver p-6 space-y-4">
-        <h2 className="font-medium text-navy-dark border-b border-silver pb-3">Product Image</h2>
-        {imagePreview && (
-          <div className="relative h-40 w-40 overflow-hidden rounded border border-silver bg-light-bg">
-            <Image src={imagePreview} alt="Selected product image preview" fill unoptimized className="object-contain" />
+        <div className="flex items-center justify-between border-b border-silver pb-3">
+          <h2 className="font-medium text-navy-dark">Product Gallery</h2>
+          <span className="text-xs text-green-secondary">{images.length} / {MAX_PRODUCT_IMAGES} images</span>
+        </div>
+        {images.length > 0 && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {images.map((image, index) => (
+              <div key={image.id ?? image.previewUrl ?? `${image.url}-${index}`} className="overflow-hidden border border-silver bg-white">
+                <div className="relative aspect-square bg-light-bg">
+                  <Image
+                    src={image.previewUrl || image.url}
+                    alt={image.alt || `${form.name || 'Product'} image ${index + 1}`}
+                    fill
+                    unoptimized={Boolean(image.previewUrl)}
+                    sizes="(max-width: 640px) 50vw, 33vw"
+                    className="object-contain p-2"
+                  />
+                  {index === 0 && (
+                    <span className="absolute left-2 top-2 inline-flex items-center gap-1 bg-green-primary px-2 py-1 text-[10px] font-semibold text-white">
+                      <Star size={10} fill="currentColor" /> Main image
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-1 p-2">
+                  {index > 0 ? (
+                    <button type="button" onClick={() => moveImageTo(index, 0)} disabled={saving} className="text-xs font-medium text-green-secondary hover:text-green-primary">
+                      Set as main
+                    </button>
+                  ) : <span className="text-xs text-green-secondary">Main image</span>}
+                  <div className="flex items-center gap-1">
+                    <button type="button" aria-label="Move image up" onClick={() => moveImageTo(index, index - 1)} disabled={saving || index === 0} className="rounded p-1 text-green-secondary hover:bg-light-bg disabled:opacity-30">
+                      <ArrowUp size={14} />
+                    </button>
+                    <button type="button" aria-label="Move image down" onClick={() => moveImageTo(index, index + 1)} disabled={saving || index === images.length - 1} className="rounded p-1 text-green-secondary hover:bg-light-bg disabled:opacity-30">
+                      <ArrowDown size={14} />
+                    </button>
+                    <button type="button" aria-label={`Remove image ${index + 1}`} onClick={() => removeImage(index)} disabled={saving} className="rounded p-1 text-red-600 hover:bg-red-50 disabled:opacity-30">
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         )}
         <div>
-          <label htmlFor="product-image-file" className={labelClass}>Upload image file</label>
+          <label htmlFor="product-image-file" className={labelClass}>Upload image files</label>
           <input
             id="product-image-file"
             type="file"
             accept="image/jpeg,image/png,image/webp"
+            multiple
             onChange={handleImageChange}
             className={inputClass}
-            disabled={saving}
+            disabled={saving || images.length >= MAX_PRODUCT_IMAGES}
           />
           <p className="text-[11px] text-green-secondary mt-1">
-            JPEG, PNG, or WebP; maximum 5 MB. {isEdit && 'Leave empty to keep the current image.'}
+            Add up to {MAX_PRODUCT_IMAGES} JPEG, PNG, or WebP images; maximum 5 MB each. The first image is the main image.
           </p>
         </div>
-        <div>
-          <label htmlFor="product-image-url" className={labelClass}>Or enter an existing image URL</label>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <label htmlFor="product-image-url" className="sr-only">Image URL</label>
           <input
             id="product-image-url"
-            value={form.image_url}
-            onChange={e => set('image_url', e.target.value)}
+            value={imageUrlInput}
+            onChange={e => setImageUrlInput(e.target.value)}
             className={inputClass}
-            placeholder="/products/your-slug.jpg or https://..."
-            disabled={saving || Boolean(imageFile)}
+            placeholder="/images/product.jpg or https://..."
+            disabled={saving || images.length >= MAX_PRODUCT_IMAGES}
           />
-          <p className="text-[11px] text-green-secondary mt-1">
-            Selecting a file uploads it to the store and uses its URL instead.
-          </p>
+          <button type="button" onClick={addImageUrl} disabled={saving || images.length >= MAX_PRODUCT_IMAGES || !imageUrlInput.trim()} className="btn-outline shrink-0 justify-center">
+            <Plus size={15} /> Add image URL
+          </button>
         </div>
       </div>
 
@@ -292,7 +399,7 @@ export default function ProductForm({ product }: { product?: Product }) {
       {/* Submit */}
       <div className="flex items-center gap-4">
         <button type="submit" disabled={saving || success} className="btn-primary disabled:opacity-60">
-          {saving ? <><Loader2 size={16} className="animate-spin" /> {uploadingImage ? 'Uploading image...' : 'Saving...'}</> : <><Save size={16} /> {isEdit ? 'Save Changes' : 'Create Product'}</>}
+          {saving ? <><Loader2 size={16} className="animate-spin" /> {uploadingImage ? 'Uploading images...' : 'Saving...'}</> : <><Save size={16} /> {isEdit ? 'Save Changes' : 'Create Product'}</>}
         </button>
         <Link href="/admin/products" className="text-sm text-green-secondary hover:text-navy-dark flex items-center gap-1">
           <ArrowLeft size={14} /> Cancel

@@ -1,17 +1,16 @@
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
-import { motion, AnimatePresence } from 'framer-motion'
-import { ShoppingBag, Zap, Plus, Minus, ChevronRight, Star, Shield, Truck, RotateCcw } from 'lucide-react'
+import { ShoppingBag, Zap, Plus, Minus, ChevronRight, Shield, Truck, RotateCcw } from 'lucide-react'
 import { useCartStore } from '@/hooks/useCartStore'
 import { formatPrice, calculateDiscount } from '@/lib/utils/helpers'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import ProductImageGallery from '@/components/products/ProductImageGallery'
 
 interface Variant { id: string; name: string; price: number; compare_price: number | null; pack_quantity: number; stock: number; is_active: boolean; sort_order: number }
-interface ProductImage { url: string; alt: string | null; is_primary: boolean }
-interface Product { id: string; name: string; slug: string; description: string | null; short_description: string | null; variants: Variant[]; images: ProductImage[] }
+interface ProductImage { url: string; alt: string | null; is_primary: boolean; sort_order: number }
+interface Product { id: string; name: string; slug: string; description: string | null; short_description: string | null; category: string | null; feature_tags: string[]; variants: Variant[]; images: ProductImage[] }
 
 export default function ProductDetailClient({ product }: { product: Product }) {
   const [selectedVariant, setSelectedVariant] = useState(product.variants[0])
@@ -22,7 +21,7 @@ export default function ProductDetailClient({ product }: { product: Product }) {
   const router = useRouter()
 
   const discount = calculateDiscount(selectedVariant?.price, selectedVariant?.compare_price)
-  const mainImage = product.images[activeImage]?.url || '/images/products/three_piece_kit.png'
+  const mainImage = product.images[activeImage]?.url || ''
 
   const handleAdd = () => {
     if (!selectedVariant) return
@@ -57,47 +56,29 @@ export default function ProductDetailClient({ product }: { product: Product }) {
           <ChevronRight size={12} />
           <Link href="/shop" className="hover:text-green-primary">Shop</Link>
           <ChevronRight size={12} />
-          <span className="text-navy-dark">Fresh Ride Kit</span>
+          <span className="text-navy-dark">{product.name}</span>
         </div>
       </div>
 
       <div className="container-wide py-12">
         <div className="grid lg:grid-cols-2 gap-14">
           {/* Image gallery */}
-          <div>
-            {/* Main image */}
-            <div className="relative aspect-square bg-light-bg mb-4 overflow-hidden group">
-              <AnimatePresence mode="wait">
-                <motion.div key={activeImage} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0">
-                  <Image src={mainImage} alt={product.images[activeImage]?.alt || product.name} fill className="object-cover group-hover:scale-105 transition-transform duration-500" sizes="(max-width: 1024px) 100vw, 50vw" priority />
-                </motion.div>
-              </AnimatePresence>
-              {discount > 0 && (
-                <div className="absolute top-4 left-4 bg-gold-accent text-white text-xs font-bold px-3 py-1.5">{discount}% OFF</div>
-              )}
-            </div>
-            {/* Thumbnails */}
-            {product.images.length > 1 && (
-              <div className="flex gap-3">
-                {product.images.map((img, i) => (
-                  <button key={i} onClick={() => setActiveImage(i)} className={`relative w-20 h-20 border-2 transition-colors ${i === activeImage ? 'border-green-primary' : 'border-silver hover:border-green-secondary'}`}>
-                    <Image src={img.url} alt={img.alt || ''} fill className="object-cover" sizes="80px" />
-                  </button>
-                ))}
-              </div>
+          <div className="relative">
+            <ProductImageGallery
+              images={product.images}
+              productName={product.name}
+              activeIndex={activeImage}
+              onChange={setActiveImage}
+            />
+            {discount > 0 && (
+              <div className="pointer-events-none absolute left-4 top-4 bg-gold-accent px-3 py-1.5 text-xs font-bold text-white">{discount}% OFF</div>
             )}
           </div>
 
           {/* Product info */}
           <div>
-            <p className="eyebrow mb-3">Butterfly Fresh Ride</p>
+            <p className="eyebrow mb-3">{product.category || 'Butterfly Fresh Ride'}</p>
             <h1 className="font-serif text-3xl lg:text-4xl text-navy-dark leading-tight mb-4">{product.name}</h1>
-
-            {/* Stars */}
-            <div className="flex items-center gap-2 mb-5">
-              <div className="flex gap-0.5">{[1,2,3,4,5].map(s => <Star key={s} size={14} className="text-gold-accent fill-gold-accent" />)}</div>
-              <span className="text-xs text-green-secondary">4.8 · Sample rating</span>
-            </div>
 
             {/* Price */}
             <div className="flex items-baseline gap-3 mb-6">
@@ -108,14 +89,9 @@ export default function ProductDetailClient({ product }: { product: Product }) {
               {discount > 0 && <span className="text-sm text-green-600 font-medium">Save {discount}%</span>}
             </div>
 
-            <p className="text-green-secondary text-sm leading-relaxed mb-7">{product.short_description || product.description}</p>
-
-            {/* Kit contents */}
-            <div className="flex gap-4 mb-7 p-4 bg-light-bg">
-              {['🛏️ Bedsheet', '🛏️ Pillow Cover', '🌙 Blanket'].map(item => (
-                <span key={item} className="text-xs font-medium text-navy-dark">{item}</span>
-              ))}
-            </div>
+            {product.short_description && (
+              <p className="text-green-secondary text-sm leading-relaxed mb-7">{product.short_description}</p>
+            )}
 
             {/* Variant selector */}
             <div className="mb-6">
@@ -179,29 +155,26 @@ export default function ProductDetailClient({ product }: { product: Product }) {
         </div>
 
         {/* Product description */}
-        <div className="mt-16 grid lg:grid-cols-3 gap-12" id="specifications">
-          <div className="lg:col-span-2">
-            <h2 className="font-serif text-2xl text-navy-dark mb-5">Product Details</h2>
-            <p className="text-green-secondary leading-relaxed mb-6">{product.description}</p>
-            <div className="bg-light-bg p-6">
-              <h3 className="font-medium text-navy-dark mb-4">What&apos;s Included in Every Kit</h3>
-              <ul className="space-y-2 text-sm text-green-secondary">
-                <li>✓ 1 × Disposable Bedsheet</li>
-                <li>✓ 1 × Disposable Pillow Cover</li>
-                <li>✓ 1 × Disposable Blanket</li>
-                <li>✓ Compact sealed packaging for hygiene</li>
-              </ul>
+        {(product.description || product.feature_tags.length > 0) && (
+          <section className="mt-16 border-t border-silver pt-10" id="specifications">
+            <div className="mx-auto max-w-4xl">
+              <h2 className="font-serif text-2xl text-navy-dark mb-5">Product details</h2>
+              {product.description && (
+                <p className="whitespace-pre-line text-green-secondary leading-relaxed">{product.description}</p>
+              )}
+              {product.feature_tags.length > 0 && (
+                <ul className="mt-7 grid gap-3 sm:grid-cols-2">
+                  {product.feature_tags.map((tag) => (
+                    <li key={tag} className="flex items-center gap-3 border border-silver bg-light-bg px-4 py-3 text-sm text-navy-dark">
+                      <Shield size={16} className="shrink-0 text-green-primary" />
+                      {tag}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-          </div>
-          <div>
-            <h2 className="font-serif text-2xl text-navy-dark mb-5">Shipping &amp; Returns</h2>
-            <div className="space-y-4 text-sm text-green-secondary">
-              <div><p className="font-medium text-navy-dark mb-1">Free Shipping</p><p>On all orders above ₹999. Standard charge applies below this threshold.</p></div>
-              <div><p className="font-medium text-navy-dark mb-1">Delivery Time</p><p>3–7 business days across India.</p></div>
-              <div><p className="font-medium text-navy-dark mb-1">Return Policy</p><p>Unopened sealed packs can be returned within 7 days. Opened kits cannot be returned due to hygiene requirements.</p></div>
-            </div>
-          </div>
-        </div>
+          </section>
+        )}
       </div>
     </div>
   )

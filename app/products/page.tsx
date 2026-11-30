@@ -22,6 +22,7 @@ export default async function ProductsPage() {
       name,
       slug,
       short_description,
+      description,
       is_active,
       product_images ( url, alt, is_primary ),
       product_variants ( price, is_active )
@@ -46,6 +47,7 @@ export default async function ProductsPage() {
     name: string
     slug: string
     short_description: string | null
+    description: string | null
     is_active: boolean
     product_images: { url: string; alt: string | null; is_primary: boolean }[]
     product_variants: { price: number; is_active: boolean }[]

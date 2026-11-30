@@ -1,10 +1,10 @@
 import { createClient } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
-import Image from 'next/image'
 import Link from 'next/link'
 import Navbar from '@/components/layout/Navbar'
 import Footer from '@/components/layout/Footer'
 import AddToCartSection from '@/components/products/AddToCartSection'
+import ProductImageGallery from '@/components/products/ProductImageGallery'
 import { Tag, ArrowLeft } from 'lucide-react'
 
 type Props = {
@@ -16,16 +16,16 @@ export async function generateMetadata({ params }: Props) {
   const supabase = await createClient()
   const { data: product } = await supabase
     .from('products')
-    .select('name, short_description')
+    .select('name, short_description, description')
     .eq('slug', slug)
     .eq('is_active', true)
     .single()
 
   if (!product) return { title: 'Product Not Found | Fresh Ride' }
-  const p = product as { name: string; short_description: string | null }
+  const p = product as { name: string; short_description: string | null; description: string | null }
   return {
     title: `${p.name} | Butterfly Fresh Ride`,
-    description: p.short_description ?? '',
+    description: p.short_description || p.description || '',
   }
 }
 
@@ -66,10 +66,12 @@ export default async function ProductDetailPage({ params }: Props) {
     product_variants: { id: string; name: string; price: number; compare_price: number | null; pack_quantity: number; stock: number; is_active: boolean; sort_order: number }[]
   }
 
-  const images = safeProduct.product_images.sort((a, b) => a.sort_order - b.sort_order)
+  const images = safeProduct.product_images
+    .slice()
+    .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.sort_order - b.sort_order)
   const primaryImage = images.find((i) => i.is_primary) ?? images[0]
   const activeVariants = safeProduct.product_variants.filter((v) => v.is_active).sort((a, b) => a.sort_order - b.sort_order)
-  const lowestPrice = safeProduct.product_variants.reduce((min, v) => (v.price < min ? v.price : min), Infinity)
+  const lowestPrice = activeVariants.reduce((min, v) => (v.price < min ? v.price : min), Infinity)
   const isPriceComing = lowestPrice === 0 || lowestPrice === Infinity
 
   return (
@@ -87,23 +89,7 @@ export default async function ProductDetailPage({ params }: Props) {
           </Link>
 
           <div className="grid lg:grid-cols-2 gap-12 items-start">
-            {/* Image */}
-            <div className="relative aspect-square bg-white border border-silver overflow-hidden">
-              {primaryImage ? (
-                <Image
-                  src={primaryImage.url}
-                  alt={primaryImage.alt ?? safeProduct.name}
-                  fill
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  className="object-contain p-4"
-                  priority
-                />
-              ) : (
-                <div className="absolute inset-0 flex items-center justify-center bg-light-bg">
-                  <p className="text-green-secondary text-sm">No image available</p>
-                </div>
-              )}
-            </div>
+            <ProductImageGallery images={images} productName={safeProduct.name} />
 
             {/* Details */}
             <div className="space-y-6">
@@ -135,7 +121,7 @@ export default async function ProductDetailPage({ params }: Props) {
               {/* Long description */}
               {safeProduct.description && (
                 <div className="prose prose-sm max-w-none text-navy-dark">
-                  <p className="text-sm leading-relaxed">{safeProduct.description}</p>
+                  <p className="whitespace-pre-line text-sm leading-relaxed">{safeProduct.description}</p>
                 </div>
               )}
 
@@ -163,7 +149,7 @@ export default async function ProductDetailPage({ params }: Props) {
                   id: safeProduct.id,
                   name: safeProduct.name,
                   slug: safeProduct.slug,
-                  image: primaryImage?.url ?? '/images/placeholder.jpg',
+                  image: primaryImage?.url ?? '',
                 }}
                 variants={activeVariants}
                 isPriceComing={isPriceComing}

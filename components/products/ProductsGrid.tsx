@@ -10,6 +10,7 @@ type Product = {
   name: string
   slug: string
   short_description: string | null
+  description: string | null
   category: string | null
   feature_tags: string[] | null
   is_active: boolean
@@ -21,7 +22,10 @@ const CATEGORIES = ['All', 'Sleep', 'Comfort', 'Bedding', 'Hygiene']
 
 function ProductCard({ product }: { product: Product }) {
   const primaryImage = product.product_images.find((i) => i.is_primary) ?? product.product_images[0]
-  const lowestVariant = product.product_variants.sort((a, b) => a.price - b.price)[0]
+  const lowestVariant = product.product_variants
+    .filter((variant) => variant.is_active)
+    .slice()
+    .sort((a, b) => a.price - b.price)[0]
   const price = lowestVariant?.price ?? 0
   const isPriceComing = price === 0
 
@@ -47,6 +51,11 @@ function ProductCard({ product }: { product: Product }) {
             Coming Soon
           </span>
         )}
+        {product.product_images.length > 1 && (
+          <span className="absolute bottom-3 right-3 rounded-full bg-navy-dark/80 px-2.5 py-1 text-[10px] font-semibold text-white">
+            {product.product_images.length} photos
+          </span>
+        )}
       </Link>
 
       {/* Info */}
@@ -59,8 +68,10 @@ function ProductCard({ product }: { product: Product }) {
             {product.name}
           </h3>
         </Link>
-        {product.short_description && (
-          <p className="text-green-secondary text-xs leading-relaxed mb-3 flex-1">{product.short_description}</p>
+        {(product.short_description || product.description) && (
+          <p className="line-clamp-3 text-green-secondary text-xs leading-relaxed mb-3 flex-1">
+            {product.short_description || product.description}
+          </p>
         )}
 
         {/* Tags */}

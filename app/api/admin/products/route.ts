@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { data: profile } = await supabase.from('profiles').select('is_admin').eq('id', user.id).single()
-  if (!(profile as any)?.is_admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  if (!profile?.is_admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const supabaseAdmin = createAdminClient()
 
@@ -29,7 +29,7 @@ export async function POST(req: Request) {
     )
   }
 
-  const { name, slug, short_description, description, category, feature_tags, is_active, price, compare_price, stock, image_url } = parsed.data
+  const { name, slug, short_description, description, category, feature_tags, is_active, price, compare_price, stock, image_url, images } = parsed.data
 
   const { data: product, error: productError } = await supabaseAdmin
     .from('products')
@@ -57,14 +57,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Product was created, but its variant could not be saved.' }, { status: 500 })
   }
 
-  if (image_url) {
-    const { error: imageError } = await supabaseAdmin.from('product_images').insert({
-      product_id: product.id,
-      url: image_url,
-      alt: `${name} - Fresh Ride`,
-      sort_order: 1,
-      is_primary: true,
-    })
+  const imagesToCreate = images ?? (image_url ? [{ url: image_url }] : [])
+  if (imagesToCreate.length) {
+    const { error: imageError } = await supabaseAdmin.from('product_images').insert(
+      imagesToCreate.map((image, index) => ({
+        product_id: product.id,
+        url: image.url,
+        alt: image.alt || `${name} - Fresh Ride`,
+        sort_order: index,
+        is_primary: index === 0,
+      }))
+    )
     if (imageError) {
       console.error('Product image insert failed:', imageError)
       return NextResponse.json({ error: 'Product was created, but its image could not be saved.' }, { status: 500 })

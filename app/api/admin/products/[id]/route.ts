@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { adminProductSchema } from '@/lib/validations/schemas'
 import { z } from 'zod'
 
-const productIdSchema = z.string().uuid()
+const productIdSchema = z.string().guid()
 const productVisibilitySchema = z.object({ is_active: z.boolean() }).strict()
 
 // PATCH /api/admin/products/[id] — update product + variant
@@ -23,7 +23,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { data: profile } = await supabase.from('profiles').select('is_admin').eq('id', user.id).single()
-  if (!(profile as any)?.is_admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  if (!profile?.is_admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const supabaseAdmin = createAdminClient()
 
@@ -70,7 +70,30 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     )
   }
 
-  const { name, slug, short_description, description, category, feature_tags, is_active, price, compare_price, stock, image_url } = parsed.data
+  const { name, slug, short_description, description, category, feature_tags, is_active, price, compare_price, stock, image_url, images } = parsed.data
+
+  let currentImages: { id: string }[] = []
+  if (images !== undefined) {
+    const { data, error: imagesLookupError } = await supabaseAdmin
+      .from('product_images')
+      .select('id')
+      .eq('product_id', parsedId.data)
+
+    if (imagesLookupError) {
+      console.error('Product images lookup failed:', imagesLookupError)
+      return NextResponse.json({ error: 'Could not load product images.' }, { status: 500 })
+    }
+
+    currentImages = data ?? []
+    const currentImageIds = new Set(currentImages.map((image) => image.id))
+    const requestedImageIds = images.flatMap((image) => image.id ? [image.id] : [])
+    if (
+      new Set(requestedImageIds).size !== requestedImageIds.length ||
+      requestedImageIds.some((imageId) => !currentImageIds.has(imageId))
+    ) {
+      return NextResponse.json({ error: 'One or more product images are invalid.' }, { status: 400 })
+    }
+  }
 
   const { error: productError } = await supabaseAdmin
     .from('products')
@@ -119,7 +142,56 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
   }
 
-  if (image_url) {
+  if (images !== undefined) {
+    const retainedImageIds = new Set<string>()
+    for (const [index, image] of images.entries()) {
+      const imageValues = {
+        url: image.url,
+        alt: image.alt || `${name} - Fresh Ride`,
+        sort_order: index,
+        is_primary: index === 0,
+      }
+
+      if (image.id) {
+        const { error: imageError } = await supabaseAdmin
+          .from('product_images')
+          .update(imageValues)
+          .eq('id', image.id)
+          .eq('product_id', parsedId.data)
+        if (imageError) {
+          console.error('Product image update failed:', imageError)
+          return NextResponse.json({ error: 'Could not update product images.' }, { status: 500 })
+        }
+        retainedImageIds.add(image.id)
+      } else {
+        const { data: insertedImage, error: imageError } = await supabaseAdmin
+          .from('product_images')
+          .insert({ product_id: parsedId.data, ...imageValues })
+          .select('id')
+          .single()
+        if (imageError || !insertedImage) {
+          console.error('Product image insert failed:', imageError)
+          return NextResponse.json({ error: 'Could not add product images.' }, { status: 500 })
+        }
+        retainedImageIds.add(insertedImage.id)
+      }
+    }
+
+    const removedImageIds = currentImages
+      .map((image) => image.id)
+      .filter((imageId) => !retainedImageIds.has(imageId))
+    if (removedImageIds.length) {
+      const { error: deleteImagesError } = await supabaseAdmin
+        .from('product_images')
+        .delete()
+        .in('id', removedImageIds)
+        .eq('product_id', parsedId.data)
+      if (deleteImagesError) {
+        console.error('Product image removal failed:', deleteImagesError)
+        return NextResponse.json({ error: 'Could not remove product images.' }, { status: 500 })
+      }
+    }
+  } else if (image_url) {
     const { data: image, error: imageLookupError } = await supabaseAdmin
       .from('product_images')
       .select('id')
@@ -175,7 +247,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { data: profile } = await supabase.from('profiles').select('is_admin').eq('id', user.id).single()
-  if (!(profile as any)?.is_admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  if (!profile?.is_admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const supabaseAdmin = createAdminClient()
   const { error } = await supabaseAdmin.from('products').delete().eq('id', parsedId.data)
