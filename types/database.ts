@@ -224,12 +224,15 @@ export interface Database {
           id: string
           order_id: string
           variant_id: string | null
+          product_name: string | null
           variant_name: string
           quantity: number
           unit_price: number
           total_price: number
         }
-        Insert: Omit<Database['public']['Tables']['order_items']['Row'], 'id'>
+        Insert: Omit<Database['public']['Tables']['order_items']['Row'], 'id' | 'product_name'> & {
+          product_name?: string | null
+        }
         Update: Partial<Database['public']['Tables']['order_items']['Insert']>
         Relationships: [
           {
@@ -331,8 +334,8 @@ export interface Database {
           value: string
           updated_at: string
         }
-        Insert: { key: string; value: string }
-        Update: { value?: string }
+        Insert: { key: string; value: string; updated_at?: string }
+        Update: { value?: string; updated_at?: string }
         Relationships: []
       }
       coupons: {

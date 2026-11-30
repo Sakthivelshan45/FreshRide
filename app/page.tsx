@@ -90,7 +90,7 @@ export default async function HomePage() {
       .select('*')
       .eq('is_active', true)
       .order('sort_order')
-    if (faqData?.length) faqs = faqData
+    if (faqData) faqs = faqData
 
     const { data: testimonialData } = await supabase
       .from('testimonials')
@@ -98,7 +98,7 @@ export default async function HomePage() {
       .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(6)
-    if (testimonialData?.length) testimonials = testimonialData
+    if (testimonialData) testimonials = testimonialData
   } catch {
     // Supabase not configured yet — use fallback data silently
   }

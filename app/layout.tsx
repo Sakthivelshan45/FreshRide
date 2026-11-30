@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import SiteContentRealtime from '@/components/layout/SiteContentRealtime'
 import './globals.css'
 
 export const viewport: Viewport = {
@@ -86,6 +87,7 @@ export default function RootLayout({
       </head>
       <body suppressHydrationWarning className="font-sans bg-white text-navy-dark antialiased">
         {children}
+        <SiteContentRealtime />
       </body>
     </html>
   )

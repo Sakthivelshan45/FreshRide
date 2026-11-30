@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
     const productIds = [...new Set(variants.map((variant) => variant.product_id))]
     const { data: products, error: productsError } = await supabaseAdmin
       .from('products')
-      .select('id, is_active')
+      .select('id, name, is_active')
       .in('id', productIds)
 
     if (productsError) throw productsError
@@ -81,8 +81,11 @@ export async function POST(request: NextRequest) {
     const orderItems = items.map((item) => {
       const variant = variantMap.get(item.variant_id)!
       const unitPrice = Number(variant.price)
+      const productName = products.find((product) => product.id === variant.product_id)?.name
+      if (!productName) throw new Error('Could not resolve product name for order item.')
       return {
         variant_id: item.variant_id,
+        product_name: productName,
         variant_name: variant.name,
         quantity: item.quantity,
         unit_price: unitPrice,

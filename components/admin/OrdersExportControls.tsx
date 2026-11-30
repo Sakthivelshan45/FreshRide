@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { FileSpreadsheet, FileText, Loader2 } from 'lucide-react'
+import { ChevronDown, FileSpreadsheet, FileText, Loader2 } from 'lucide-react'
 import {
   ORDER_STATUS_OPTIONS,
   type OrderExportFilters,
@@ -93,7 +93,12 @@ export default function OrdersExportControls({ filters }: Props) {
   }
 
   return (
-    <section className="mb-6 border border-silver bg-white p-4 sm:rounded-lg sm:p-5">
+    <details className="group mb-4 overflow-hidden rounded-xl border border-silver bg-white">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-navy-dark marker:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-green-primary [&::-webkit-details-marker]:hidden">
+        <span>Export and advanced filters</span>
+        <ChevronDown size={17} className="shrink-0 text-green-secondary transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="border-t border-silver p-4 sm:p-5">
       <form method="get" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-green-secondary">
           Order status
@@ -172,6 +177,7 @@ export default function OrdersExportControls({ filters }: Props) {
 
       {notice && <p role="status" className="mt-3 break-words text-sm text-amber-700">{notice}</p>}
       {error && <p role="alert" className="mt-3 break-words text-sm text-red-600">{error}</p>}
-    </section>
+      </div>
+    </details>
   )
 }

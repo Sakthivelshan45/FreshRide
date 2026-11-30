@@ -14,12 +14,12 @@ export const business = {
   whatsappNumber: '916235958246',
   gstin: '[GSTIN]',
   grievanceOfficer: {
-    name: '[GRIEVANCE OFFICER NAME]',
-    designation: '[DESIGNATION]',
-    email: '[GRIEVANCE OFFICER EMAIL]',
-    phone: '[GRIEVANCE OFFICER PHONE]',
+    name: 'Viji Nair',
+    designation: 'Manager',
+    email: 'vignesh.vijinair@gmail.com',
+    phone: '9048619432',
   },
-  websiteUrl: 'https://flyfreshride.store',
+  websiteUrl: 'https://freshride.store',
   lastUpdated: dateFormatter.format(new Date()),
   shippingTimeline: {
     processing: '[1-2 business days]',

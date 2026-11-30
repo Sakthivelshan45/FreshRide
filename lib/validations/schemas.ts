@@ -90,6 +90,44 @@ export const adminProductSchema = z.object({
   image_url: z.string().trim().max(2048).optional().default(''),
 })
 
+export const contactPageContentSchema = z.object({
+  eyebrow: z.string().trim().min(1).max(80),
+  headline: z.string().trim().min(1).max(180),
+  description: z.string().trim().min(1).max(500),
+  contactEyebrow: z.string().trim().min(1).max(80),
+  contactTitle: z.string().trim().min(1).max(120),
+  phoneLabel: z.string().trim().min(1).max(80),
+  phone: z.string().trim().min(5).max(40),
+  emailLabel: z.string().trim().min(1).max(80),
+  email: z.string().trim().email().max(254),
+  addressEyebrow: z.string().trim().min(1).max(80),
+  addressTitle: z.string().trim().min(1).max(120),
+  address: z.string().trim().min(1).max(1000),
+  directionsLabel: z.string().trim().min(1).max(80),
+  businessEyebrow: z.string().trim().min(1).max(80),
+  businessTitle: z.string().trim().min(1).max(120),
+  businessDescription: z.string().trim().min(1).max(500),
+  businessButtonLabel: z.string().trim().min(1).max(120),
+})
+
+export type ContactPageContent = z.infer<typeof contactPageContentSchema>
+
+export const adminFaqSchema = z.object({
+  question: z.string().trim().min(1).max(300),
+  answer: z.string().trim().min(1).max(5000),
+  sort_order: z.number().int().min(0).max(10000),
+  is_active: z.boolean(),
+}).strict()
+
+export const adminTestimonialSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  role: z.string().trim().max(160).nullable(),
+  content: z.string().trim().min(1).max(3000),
+  rating: z.number().int().min(1).max(5),
+  is_active: z.boolean(),
+  is_demo: z.boolean(),
+}).strict()
+
 export const businessEnquirySchema = z.object({
   companyName: z.string().min(2, 'Company name is required'),
   contactPerson: z.string().min(2, 'Contact person name is required'),
