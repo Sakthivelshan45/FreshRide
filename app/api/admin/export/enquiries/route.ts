@@ -98,14 +98,14 @@ export async function GET(request: NextRequest) {
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('is_admin')
+      .select('is_admin, is_active')
       .eq('id', user.id)
       .maybeSingle()
     if (profileError) {
       console.error('Admin enquiries export role lookup failed.')
       return NextResponse.json({ error: 'Could not verify admin access.' }, { status: 500 })
     }
-    if (!profile?.is_admin) return NextResponse.json({ error: 'Forbidden.' }, { status: 403 })
+    if (!profile?.is_admin || !profile.is_active) return NextResponse.json({ error: 'Forbidden.' }, { status: 403 })
 
     const supabaseAdmin = createAdminClient()
     const sourceEnquiries: SourceEnquiry[] = []

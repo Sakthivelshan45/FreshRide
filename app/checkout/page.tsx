@@ -100,6 +100,8 @@ export default function CheckoutPage() {
     state: formValues?.state || '',
     pincode: formValues?.pincode || '',
     notes: formValues?.notes || '',
+    buyerBusinessName: formValues?.buyerBusinessName || '',
+    buyerGstin: formValues?.buyerGstin || '',
   }
 
   if (items.length === 0) return null
@@ -176,6 +178,20 @@ export default function CheckoutPage() {
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold text-navy-dark mb-1.5 uppercase tracking-wide">Order Notes</label>
                       <textarea {...register('notes')} id="checkout-notes" rows={2} className="w-full border border-silver px-4 py-3 text-sm focus:outline-none focus:border-green-primary resize-none" placeholder="Any special delivery instructions..." />
+                    </div>
+                    <div className="sm:col-span-2 border-t border-silver pt-4">
+                      <h3 className="text-sm font-semibold text-navy-dark">Business purchase (optional)</h3>
+                      <p className="mt-1 text-xs text-green-secondary">Add your business details if you need them printed on the GST invoice.</p>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-navy-dark mb-1.5 uppercase tracking-wide">Business name</label>
+                      <input {...register('buyerBusinessName')} id="checkout-business-name" maxLength={120} className="w-full border border-silver px-4 py-3 text-sm focus:outline-none focus:border-green-primary" />
+                      {errors.buyerBusinessName && <p className="text-red-500 text-xs mt-1">{errors.buyerBusinessName.message}</p>}
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-navy-dark mb-1.5 uppercase tracking-wide">GSTIN</label>
+                      <input {...register('buyerGstin')} id="checkout-buyer-gstin" maxLength={15} autoCapitalize="characters" className="w-full border border-silver px-4 py-3 text-sm uppercase focus:outline-none focus:border-green-primary" placeholder="15-character GSTIN" />
+                      {errors.buyerGstin && <p className="text-red-500 text-xs mt-1">{errors.buyerGstin.message}</p>}
                     </div>
                   </div>
                 </div>

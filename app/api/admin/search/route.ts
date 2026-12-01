@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('is_admin')
+    .select('is_admin, is_active')
     .eq('id', user.id)
     .single()
 
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     console.error('Admin global search authorization failed:', profileError)
     return NextResponse.json({ error: 'Could not verify admin access.' }, { status: 500 })
   }
-  if (!profile?.is_admin) return NextResponse.json({ error: 'Admin access required.' }, { status: 403 })
+  if (!profile?.is_admin || !profile.is_active) return NextResponse.json({ error: 'Admin access required.' }, { status: 403 })
 
   const requestedTerm = request.nextUrl.searchParams.get('q')?.trim() ?? ''
   const term = requestedTerm.replace(/[%_*(),\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)

@@ -48,6 +48,8 @@ interface CustomerDetails {
   state: string
   pincode: string
   notes?: string
+  buyerBusinessName?: string
+  buyerGstin?: string
 }
 
 interface PayButtonProps {

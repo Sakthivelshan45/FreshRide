@@ -18,6 +18,7 @@ import {
   Phone,
   Search,
   ShoppingBag,
+  Truck,
   X,
 } from 'lucide-react'
 import type { Database } from '@/types/database'
@@ -28,6 +29,9 @@ import { createClient } from '@/lib/supabase/client'
 import { useAdminRealtimeToast } from '@/components/admin/useAdminRealtimeToast'
 import { useRealtimeTable, type AdminRealtimeChange, type AdminRealtimeListener } from '@/lib/hooks/useRealtimeTable'
 import { useInitialRows } from '@/lib/hooks/useInitialRows'
+import { StatusBadge as SharedStatusBadge } from '@/components/admin/AdminPrimitives'
+import OrderInvoiceButton from '@/components/admin/OrderInvoiceButton'
+import OrderRefundAction from '@/components/admin/OrderRefundAction'
 
 type AdminOrderItem = Pick<
   Database['public']['Tables']['order_items']['Row'],
@@ -51,6 +55,11 @@ export type AdminOrder = Pick<
   | 'shipping'
   | 'total'
   | 'notes'
+  | 'tracking_number'
+  | 'courier_name'
+  | 'tracking_url'
+  | 'shipped_at'
+  | 'estimated_delivery_at'
   | 'created_at'
 > & {
   order_items: AdminOrderItem[]
@@ -59,7 +68,7 @@ export type AdminOrder = Pick<
 }
 
 const ORDER_SELECT =
-  'id, order_number, customer_name, customer_email, customer_phone, shipping_address, status, fulfillment_status, payment_method, subtotal, discount, shipping, total, notes, created_at, order_items(variant_id, quantity, product_name, variant_name, unit_price, total_price)'
+  'id, order_number, customer_name, customer_email, customer_phone, shipping_address, status, fulfillment_status, payment_method, subtotal, discount, shipping, total, notes, tracking_number, courier_name, tracking_url, shipped_at, estimated_delivery_at, created_at, order_items(variant_id, quantity, product_name, variant_name, unit_price, total_price)'
 
 const ORDER_PAGE_SIZE = 20
 const ORDER_FETCH_LIMIT = 1000
@@ -84,23 +93,6 @@ const NEXT_ACTIONS: Partial<Record<AdminOrder['fulfillment_status'], NextAction>
   shipped: { status: 'delivered', label: 'Mark delivered' },
 }
 
-const fulfillmentStyles: Record<string, string> = {
-  pending: 'bg-amber-50 text-amber-900 ring-amber-200',
-  confirmed: 'bg-blue-50 text-blue-900 ring-blue-200',
-  processing: 'bg-violet-50 text-violet-900 ring-violet-200',
-  shipped: 'bg-indigo-50 text-indigo-900 ring-indigo-200',
-  delivered: 'bg-green-50 text-green-900 ring-green-200',
-  cancelled: 'bg-red-50 text-red-900 ring-red-200',
-  refunded: 'bg-slate-100 text-slate-800 ring-slate-200',
-}
-
-const paymentStyles = {
-  paid: 'bg-green-50 text-green-900 ring-green-200',
-  pending: 'bg-amber-50 text-amber-900 ring-amber-200',
-  failed: 'bg-red-50 text-red-900 ring-red-200',
-  refunded: 'bg-slate-100 text-slate-800 ring-slate-200',
-}
-
 function getAddressValue(address: AdminOrder['shipping_address'], key: string): string {
   if (typeof address !== 'object' || address === null || Array.isArray(address)) return ''
   const value = address[key]
@@ -109,16 +101,16 @@ function getAddressValue(address: AdminOrder['shipping_address'], key: string): 
 
 function getPaymentStatus(order: AdminOrder) {
   if (order.payment_status === 'refunded' || order.fulfillment_status === 'refunded') {
-    return { label: 'Refunded', style: paymentStyles.refunded }
+    return { label: 'Refunded', status: 'refunded' }
   }
   if (order.status === 'paid' || order.payment_status === 'paid') {
-    return { label: 'Paid', style: paymentStyles.paid }
+    return { label: 'Paid', status: 'paid' }
   }
   if (order.status === 'failed' || order.payment_status === 'failed') {
-    return { label: 'Failed', style: paymentStyles.failed }
+    return { label: 'Failed', status: 'failed' }
   }
-  if (order.payment_method === 'cod') return { label: 'COD, unpaid', style: paymentStyles.pending }
-  return { label: 'Pending', style: paymentStyles.pending }
+  if (order.payment_method === 'cod') return { label: 'COD, unpaid', status: 'pending' }
+  return { label: 'Pending', status: 'pending' }
 }
 
 function formatOrderDate(value: string) {
@@ -129,10 +121,6 @@ function formatOrderDate(value: string) {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date)
-}
-
-function getStatusLabel(status: string) {
-  return status.charAt(0).toUpperCase() + status.slice(1)
 }
 
 function getOrderItemsPreview(items: AdminOrderItem[]) {
@@ -174,19 +162,79 @@ async function fetchOrderById(id: string): Promise<AdminOrder | null> {
 }
 
 function StatusBadge({ status }: { status: string }) {
-  return (
-    <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${fulfillmentStyles[status] ?? 'bg-slate-100 text-slate-800 ring-slate-200'}`}>
-      {getStatusLabel(status)}
-    </span>
-  )
+  return <SharedStatusBadge status={status} />
 }
 
 function PaymentBadge({ order }: { order: AdminOrder }) {
   const payment = getPaymentStatus(order)
+  return <SharedStatusBadge status={payment.status} label={payment.label} />
+}
+
+type ShippingDetails = {
+  courier_name: string
+  tracking_number: string
+  tracking_url: string | null
+  shipped_at: string
+  estimated_delivery_at: string | null
+}
+
+function ShippingForm({
+  onCancel,
+  onSubmit,
+  saving,
+}: {
+  onCancel: () => void
+  onSubmit: (details: ShippingDetails) => void
+  saving: boolean
+}) {
+  const [courier, setCourier] = useState('')
+  const [trackingNumber, setTrackingNumber] = useState('')
+  const [trackingUrl, setTrackingUrl] = useState('')
+  const [estimatedDelivery, setEstimatedDelivery] = useState('')
+  const [error, setError] = useState('')
+  const inputClass = 'mt-1 block min-h-10 w-full rounded-lg border border-silver bg-white px-3 text-sm text-navy-dark outline-none focus:border-green-primary focus:ring-2 focus:ring-green-primary/20'
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const url = trackingUrl.trim()
+    if (url && !/^https?:\/\//i.test(url)) {
+      setError('Tracking link must start with https:// or http://.')
+      return
+    }
+    onSubmit({
+      courier_name: courier.trim(),
+      tracking_number: trackingNumber.trim(),
+      tracking_url: url || null,
+      shipped_at: new Date().toISOString(),
+      estimated_delivery_at: estimatedDelivery || null,
+    })
+  }
+
   return (
-    <span className={`inline-flex w-fit items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${payment.style}`}>
-      {payment.label}
-    </span>
+    <form onSubmit={submit} className="w-full space-y-3 rounded-xl border border-silver bg-white p-4 md:max-w-xl">
+      <h3 className="text-sm font-semibold text-navy-dark">Shipment details</h3>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-xs font-medium text-slate-700">Courier name *
+          <input className={inputClass} value={courier} onChange={(event) => setCourier(event.target.value)} required maxLength={100} />
+        </label>
+        <label className="text-xs font-medium text-slate-700">Tracking number / AWB *
+          <input className={inputClass} value={trackingNumber} onChange={(event) => setTrackingNumber(event.target.value)} required maxLength={120} />
+        </label>
+        <label className="text-xs font-medium text-slate-700 sm:col-span-2">Tracking link
+          <input className={inputClass} type="url" value={trackingUrl} onChange={(event) => setTrackingUrl(event.target.value)} placeholder="https://…" maxLength={2048} />
+        </label>
+        <label className="text-xs font-medium text-slate-700">Estimated delivery date
+          <input className={inputClass} type="date" value={estimatedDelivery} onChange={(event) => setEstimatedDelivery(event.target.value)} />
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={saving} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-green-primary px-4 py-2 text-sm font-semibold text-white hover:bg-green-primary/90 disabled:opacity-60">
+          {saving && <Loader2 aria-hidden="true" size={15} className="animate-spin" />} Confirm shipment
+        </button>
+        <button type="button" onClick={onCancel} disabled={saving} className="min-h-10 rounded-lg border border-silver px-4 py-2 text-sm font-medium text-navy-dark hover:bg-slate-50">Cancel</button>
+      </div>
+    </form>
   )
 }
 
@@ -301,6 +349,14 @@ function FullDetailsDrawer({
             <p className="mt-1 break-words text-sm leading-6 text-green-secondary">
               {addressLines.length ? addressLines.join(', ') : 'No delivery address provided'}
             </p>
+            {order.tracking_number && (
+              <div className="mt-4 border-t border-silver pt-3 text-sm text-green-secondary">
+                <p className="font-medium text-navy-dark">{order.courier_name || 'Courier'} · {order.tracking_number}</p>
+                {order.shipped_at && <p className="mt-1">Shipped {formatOrderDate(order.shipped_at)}</p>}
+                {order.estimated_delivery_at && <p>Estimated delivery {order.estimated_delivery_at}</p>}
+                {order.tracking_url && <a className="mt-1 inline-block break-all text-green-primary underline" href={order.tracking_url} target="_blank" rel="noopener noreferrer">Track shipment</a>}
+              </div>
+            )}
           </section>
 
           <section>
@@ -365,6 +421,17 @@ function FullDetailsDrawer({
               <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-green-secondary">{order.notes}</p>
             </section>
           )}
+
+          <section className="rounded-xl border border-silver p-4">
+            <h3 className="text-sm font-semibold text-navy-dark">Invoice</h3>
+            <p className="mb-3 mt-1 text-xs text-green-secondary">Invoices are issued once per order and cannot be edited or deleted.</p>
+            <OrderInvoiceButton orderId={order.id} fulfillmentStatus={order.fulfillment_status} />
+          </section>
+          <section className="rounded-xl border border-silver p-4">
+            <h3 className="text-sm font-semibold text-navy-dark">Refund</h3>
+            <p className="mb-3 mt-1 text-xs text-green-secondary">Create a full or partial refund request for this invoiced order.</p>
+            <OrderRefundAction orderId={order.id} orderTotal={Number(order.total)} />
+          </section>
         </div>
       </aside>
     </div>
@@ -395,6 +462,7 @@ export default function OrdersLiveView({
   const [detailsOrderId, setDetailsOrderId] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null)
+  const [shippingOrderId, setShippingOrderId] = useState<string | null>(null)
   const [actionFeedback, setActionFeedback] = useState<{ orderId: string; message: string; error: boolean } | null>(null)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const shouldReduceMotion = useReducedMotion()
@@ -555,25 +623,35 @@ export default function OrdersLiveView({
     setExpandedOrderId(null)
   }
 
-  const advanceOrder = async (order: AdminOrder) => {
+  const advanceOrder = async (order: AdminOrder, shipment?: ShippingDetails) => {
     const action = NEXT_ACTIONS[order.fulfillment_status]
     if (!action) return
+    if (action.status === 'shipped' && !shipment) {
+      setShippingOrderId(order.id)
+      setActionFeedback(null)
+      return
+    }
     setUpdatingOrderId(order.id)
     setActionFeedback(null)
     try {
       const response = await fetch(`/api/admin/orders/${order.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fulfillment_status: action.status }),
+        body: JSON.stringify({ fulfillment_status: action.status, ...(shipment ?? {}) }),
       })
-      const result = await response.json() as { error?: string; fulfillment_status?: AdminOrder['fulfillment_status'] }
+      const result = await response.json() as {
+        error?: string
+        fulfillment_status?: AdminOrder['fulfillment_status']
+        shipment?: ShippingDetails
+      }
       if (!response.ok || !result.fulfillment_status) {
         throw new Error(result.error ?? 'Could not update this order.')
       }
       const updatedStatus = result.fulfillment_status
       setOrders((current) => current.map((existing) => existing.id === order.id
-        ? { ...existing, fulfillment_status: updatedStatus }
+        ? { ...existing, fulfillment_status: updatedStatus, ...(result.shipment ?? {}) }
         : existing))
+      setShippingOrderId(null)
       setActionFeedback({ orderId: order.id, message: `Order ${updatedStatus}.`, error: false })
     } catch (error) {
       setActionFeedback({
@@ -717,6 +795,12 @@ export default function OrdersLiveView({
                         <span className="col-start-1 row-start-1 min-w-0">
                           <span className="block truncate text-sm font-semibold text-navy-dark">#{order.order_number}</span>
                           <span className="mt-1 hidden text-xs text-slate-600 md:block">{formatOrderDate(order.created_at)}</span>
+                          {order.tracking_number && (
+                            <span className="mt-1 hidden items-center gap-1 truncate text-xs text-green-secondary md:flex">
+                              <Truck aria-hidden="true" size={12} />
+                              {order.courier_name ? `${order.courier_name}: ` : ''}{order.tracking_number}
+                            </span>
+                          )}
                         </span>
                         <span className="col-start-2 row-start-1 text-right text-sm font-bold text-navy-dark md:col-start-4 md:text-left">
                           {formatPrice(Number(order.total))}
@@ -813,6 +897,13 @@ export default function OrdersLiveView({
                                 ) : (
                                   <span className="text-sm text-green-secondary">No further status action</span>
                                 )}
+                                {shippingOrderId === order.id && (
+                                  <ShippingForm
+                                    saving={updatingOrderId === order.id}
+                                    onCancel={() => setShippingOrderId(null)}
+                                    onSubmit={(details) => advanceOrder(order, details)}
+                                  />
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => setDetailsOrderId(order.id)}
@@ -820,6 +911,8 @@ export default function OrdersLiveView({
                                 >
                                   Full details
                                 </button>
+                                <OrderInvoiceButton orderId={order.id} fulfillmentStatus={order.fulfillment_status} />
+                                <OrderRefundAction orderId={order.id} orderTotal={Number(order.total)} />
                                 {actionFeedback?.orderId === order.id && (
                                   <p
                                     role={actionFeedback.error ? 'alert' : 'status'}

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { INDIAN_STATES } from '@/lib/gst/indian-states'
 
 export const checkoutSchema = z.object({
   fullName: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
@@ -10,6 +11,8 @@ export const checkoutSchema = z.object({
   state: z.string().trim().min(2, 'Please select your state').max(100),
   pincode: z.string().regex(/^[1-9]\d{5}$/, 'Please enter a valid 6-digit PIN code'),
   notes: z.string().trim().max(500).optional(),
+  buyerBusinessName: z.string().trim().max(120).optional(),
+  buyerGstin: z.string().trim().toUpperCase().regex(/^(?:[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z])?$/, 'Enter a valid 15-character GSTIN').optional(),
   paymentMethod: z.enum(['razorpay', 'cod']),
 })
 
@@ -87,6 +90,9 @@ export const adminProductSchema = z.object({
   price: z.number().finite().min(0).max(99999999.99),
   compare_price: z.number().finite().min(0).max(99999999.99).nullable(),
   stock: z.number().int().min(0).max(2147483647),
+  low_stock_threshold: z.number().int().min(0).max(2147483647),
+  hsn_code: z.string().trim().max(20).nullable().default(null),
+  gst_rate_percent: z.number().finite().min(0).max(100).multipleOf(0.01).nullable().default(null),
   image_url: z.string().trim().max(2048).optional().default(''),
   images: z.array(z.object({
     id: z.string().uuid().optional(),
@@ -94,6 +100,50 @@ export const adminProductSchema = z.object({
     alt: z.string().trim().max(500).nullable().optional(),
   })).max(10).optional(),
 })
+
+const nullableBusinessText = (max: number) =>
+  z.string().trim().max(max).nullable()
+
+export const gstSettingsSchema = z.object({
+  legal_business_name: nullableBusinessText(200),
+  trade_name: nullableBusinessText(200),
+  gstin: z.string().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/).nullable(),
+  pan: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/).nullable(),
+  registered_address: nullableBusinessText(1000),
+  state_code: z.string().regex(/^[0-9]{2}$/).nullable(),
+  state_name: nullableBusinessText(100),
+  phone: nullableBusinessText(30),
+  email: z.string().email().max(254).nullable(),
+  logo_path: nullableBusinessText(500),
+  bank_details: z.object({
+    account_holder: nullableBusinessText(200),
+    account_number: nullableBusinessText(50),
+    ifsc: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/).nullable(),
+    bank_name: nullableBusinessText(200),
+    branch: nullableBusinessText(200),
+  }),
+  invoice_prefix: z.string().trim().min(1).max(3).regex(/^[A-Za-z0-9]+$/),
+  credit_note_prefix: z.string().trim().min(1).max(3).regex(/^[A-Za-z0-9]+$/),
+  terms: nullableBusinessText(5000),
+  notes: nullableBusinessText(5000),
+  authorised_signatory_name: nullableBusinessText(200),
+  product_prices_include_gst: z.boolean(),
+  shipping_gst_rate_percent: z.number().finite().min(0).max(100).multipleOf(0.01).nullable(),
+  shipping_prices_include_gst: z.boolean(),
+  shipping_hsn_code: nullableBusinessText(20),
+}).strict().superRefine((settings, context) => {
+  if (
+    settings.state_code &&
+    !INDIAN_STATES.some((state) => state.code === settings.state_code && state.name === settings.state_name)
+  ) {
+    context.addIssue({ code: 'custom', message: 'Select a valid Indian state.', path: ['state_code'] })
+  }
+  if (settings.gstin && settings.state_code && settings.gstin.slice(0, 2) !== settings.state_code) {
+    context.addIssue({ code: 'custom', message: 'GSTIN state code must match the registered state.', path: ['gstin'] })
+  }
+})
+
+export type GSTSettingsInput = z.infer<typeof gstSettingsSchema>
 
 export const contactPageContentSchema = z.object({
   eyebrow: z.string().trim().min(1).max(80),

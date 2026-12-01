@@ -8,7 +8,9 @@ import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
+  AlertTriangle,
   Box,
+  CalendarDays,
   CircleDollarSign,
   Clock3,
   FileDown,
@@ -18,6 +20,7 @@ import {
   Users,
 } from 'lucide-react'
 import { formatPrice } from '@/lib/utils/helpers'
+import { StatCard } from '@/components/admin/AdminPrimitives'
 import AdminDashboardRealtime from '@/components/admin/AdminDashboardRealtime'
 import {
   getPercentChange,
@@ -118,37 +121,6 @@ function Trend({ current, previous, label }: { current: number; previous: number
       <Icon aria-hidden="true" size={14} />
       {Math.abs(change).toFixed(1)}% <span className="font-normal text-slate-500">{label}</span>
     </span>
-  )
-}
-
-function MetricCard({
-  label,
-  value,
-  description,
-  icon: Icon,
-  change,
-}: {
-  label: string
-  value: string
-  description: string
-  icon: typeof ShoppingBag
-  change?: { current: number; previous: number; label: string }
-}) {
-  return (
-    <article className="rounded-xl border border-[#E2E9E4] bg-white p-4 shadow-[0_1px_2px_rgba(20,50,35,0.04)] sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-slate-600">{label}</p>
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF5F0] text-[#1F4D3A]">
-          <Icon aria-hidden="true" size={18} />
-        </span>
-      </div>
-      <p className="mt-4 text-2xl font-semibold tracking-tight text-[#183628] sm:text-3xl">{value}</p>
-      <div className="mt-2 min-h-5">
-        {change
-          ? <Trend {...change} />
-          : <span className="text-xs text-slate-500">{description}</span>}
-      </div>
-    </article>
   )
 }
 
@@ -362,6 +334,8 @@ export default function AdminDashboard({
   previousOrderCount,
   pendingOrderCount,
   activeProductCount,
+  lowStockProductCount,
+  followUpsDueToday,
 }: {
   adminName: string
   orders: DashboardOrder[]
@@ -374,6 +348,8 @@ export default function AdminDashboard({
   previousOrderCount: number
   pendingOrderCount: number
   activeProductCount: number
+  lowStockProductCount: number
+  followUpsDueToday: number
 }) {
   const [orderSearch, setOrderSearch] = useState('')
   const [orderStatus, setOrderStatus] = useState('all')
@@ -436,32 +412,46 @@ export default function AdminDashboard({
           </div>
         </section>
 
-        <section aria-label="Store metrics" className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <MetricCard
+        <section aria-label="Store metrics" className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+          <StatCard
             label="Total revenue"
             value={formatPrice(currentRevenue)}
             description="Paid order revenue"
             icon={CircleDollarSign}
-            change={{ current: currentRevenue, previous: previousRevenue, label: 'vs previous period' }}
+            footer={<Trend current={currentRevenue} previous={previousRevenue} label="vs previous period" />}
           />
-          <MetricCard
+          <StatCard
             label="Total orders"
             value={currentOrderCount.toLocaleString('en-IN')}
             description="Orders placed in selected period"
             icon={ShoppingBag}
-            change={{ current: currentOrderCount, previous: previousOrderCount, label: 'vs previous period' }}
+            footer={<Trend current={currentOrderCount} previous={previousOrderCount} label="vs previous period" />}
           />
-          <MetricCard
+          <StatCard
             label="Pending orders"
             value={pendingOrderCount.toLocaleString('en-IN')}
             description="Current fulfilment queue"
             icon={Clock3}
           />
-          <MetricCard
+          <StatCard
             label="Active products"
             value={activeProductCount.toLocaleString('en-IN')}
             description="Currently published"
             icon={Package}
+          />
+          <StatCard
+            label="Low stock"
+            value={lowStockProductCount.toLocaleString('en-IN')}
+            description="Active products at or below their threshold"
+            icon={AlertTriangle}
+            footer={<Link href="/admin/products" className="text-xs font-medium text-[#1F4D3A] underline-offset-2 hover:underline">Review stock levels</Link>}
+          />
+          <StatCard
+            label="Follow-ups due today"
+            value={followUpsDueToday.toLocaleString('en-IN')}
+            description="B2B enquiries with a follow-up date today"
+            icon={CalendarDays}
+            footer={<Link href="/admin/enquiries" className="text-xs font-medium text-[#1F4D3A] underline-offset-2 hover:underline">Review enquiries</Link>}
           />
         </section>
 

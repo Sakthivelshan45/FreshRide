@@ -809,7 +809,7 @@
 //   reducedMotion?: boolean
 //   /** phones / small screens: fewer vertices, lower pixel ratio, no pointer parallax */
 //   lowPower?: boolean
-//   /** optional real logo (e.g. "/images/logo.png"); printed on the package instead of the drawn mark */
+//   /** optional real logo (e.g. "/images/loogo.png"); printed on the package instead of the drawn mark */
 //   logoSrc?: string
 // }
 
@@ -960,8 +960,8 @@ import { Environment, Lightformer, OrbitControls, RoundedBox } from '@react-thre
 const GOLD = '#C8A96E'
 const GREEN = '#8FB99A'
 const INK = '#20252B'
-/** Put the logo here (public/images/butterfly-logo.png, transparent PNG). Falls back to a drawn mark. */
-const DEFAULT_LOGO = '/images/butterfly-logo.png'
+/** Put the logo here (public/images/butterfly-loogo.png, transparent PNG). Falls back to a drawn mark. */
+const DEFAULT_LOGO = '/images/butterfly-loogo.png'
 
 /* Berth geometry (world units). Mattress top surface is y = 0. */
 const MAT_W = 3.0
@@ -2543,7 +2543,7 @@ export interface HeroScene3DProps {
   reducedMotion?: boolean
   /** phones / tablets: fewer vertices, smaller textures, lower pixel ratio, no pointer parallax */
   lowPower?: boolean
-  /** URL of the logo (transparent PNG). Defaults to /images/butterfly-logo.png */
+  /** URL of the logo (transparent PNG). Defaults to /images/butterfly-loogo.png */
   logoSrc?: string
 }
 
@@ -2676,8 +2676,8 @@ export default function HeroScene3D({
 // const GOLD = '#C8A96E'
 // const GREEN = '#8FB99A'
 // const INK = '#20252B'
-// /** Put the logo here (public/images/butterfly-logo.png, transparent PNG). Falls back to a drawn mark. */
-// const DEFAULT_LOGO = '/images/butterfly-logo.png'
+// /** Put the logo here (public/images/butterfly-loogo.png, transparent PNG). Falls back to a drawn mark. */
+// const DEFAULT_LOGO = '/images/butterfly-loogo.png'
 
 // /* HDR-ish emissive colours so bloom picks the practicals up */
 // const EMIT_WARM = new THREE.Color('#ffdcae').multiplyScalar(2.6)
@@ -5457,7 +5457,7 @@ export default function HeroScene3D({
 //   reducedMotion?: boolean
 //   /** phones / tablets: fewer vertices, smaller textures, lower pixel ratio, lighter post-processing */
 //   lowPower?: boolean
-//   /** URL of the logo (transparent PNG). Defaults to /images/butterfly-logo.png */
+//   /** URL of the logo (transparent PNG). Defaults to /images/butterfly-loogo.png */
 //   logoSrc?: string
 //   /**
 //    * Keep the canvas transparent so the page behind shows through (old behaviour).

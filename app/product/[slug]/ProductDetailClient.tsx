@@ -50,15 +50,13 @@ export default function ProductDetailClient({ product }: { product: Product }) {
   return (
     <div className="min-h-screen bg-white">
       {/* Breadcrumb */}
-      <div className="bg-light-bg py-3 border-b border-silver">
+      {/* <div className="bg-light-bg py-3 border-b border-silver">
         <div className="container-wide flex items-center gap-2 text-xs text-green-secondary">
           <Link href="/" className="hover:text-green-primary">Home</Link>
           <ChevronRight size={12} />
           <Link href="/shop" className="hover:text-green-primary">Shop</Link>
-          <ChevronRight size={12} />
-          <span className="text-navy-dark">{product.name}</span>
         </div>
-      </div>
+      </div> */}
 
       <div className="container-wide py-12">
         <div className="grid lg:grid-cols-2 gap-14">

@@ -21,10 +21,10 @@ export default async function AccountPage({
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('full_name, is_admin')
+    .select('full_name, is_admin, is_active')
     .eq('id', user.id)
     .single()
-  const typedProfile = profile as { full_name: string | null; is_admin: boolean } | null
+  const typedProfile = profile
   const { confirmed } = await searchParams
 
   return (
@@ -58,7 +58,7 @@ export default async function AccountPage({
             </Link>
           ))}
         </div>
-        {typedProfile?.is_admin && (
+        {typedProfile?.is_admin && typedProfile.is_active && (
           <Link href="/admin" className="btn-primary mt-8 text-sm">
             <ShieldCheck size={15} />
             Open Admin Panel

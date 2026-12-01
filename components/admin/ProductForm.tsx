@@ -19,9 +19,10 @@ type EditableImage = {
 
 type Product = {
   id: string; name: string; slug: string
+  hsn_code: string | null; gst_rate_bps: number | null
   short_description: string | null; description: string | null
   is_active: boolean; category: string | null; feature_tags: string[] | null
-  product_variants: { price: number; compare_price: number | null; stock: number; is_active: boolean }[]
+  product_variants: { price: number; compare_price: number | null; stock: number; low_stock_threshold: number | null; is_active: boolean }[]
   product_images?: { id: string; url: string; alt: string | null; is_primary: boolean; sort_order: number }[]
 }
 
@@ -61,6 +62,9 @@ export default function ProductForm({ product }: { product?: Product }) {
     price: variant?.price ?? 0,
     compare_price: variant?.compare_price ?? '',
     stock: variant?.stock ?? 0,
+    low_stock_threshold: variant?.low_stock_threshold ?? 10,
+    hsn_code: product?.hsn_code ?? '',
+    gst_rate_percent: product?.gst_rate_bps == null ? '' : String(product.gst_rate_bps / 100),
   })
 
   const set = (field: string, value: string | boolean | number) =>
@@ -183,6 +187,9 @@ export default function ProductForm({ product }: { product?: Product }) {
         price: Number(form.price),
         compare_price: form.compare_price ? Number(form.compare_price) : null,
         stock: Number(form.stock),
+        low_stock_threshold: Number(form.low_stock_threshold),
+        hsn_code: form.hsn_code.trim() || null,
+        gst_rate_percent: form.gst_rate_percent === '' ? null : Number(form.gst_rate_percent),
       }
 
       const res = await fetch(url, {
@@ -282,7 +289,7 @@ export default function ProductForm({ product }: { product?: Product }) {
       {/* Pricing & Stock */}
       <div className="bg-white border border-silver p-6 space-y-4">
         <h2 className="font-medium text-navy-dark border-b border-silver pb-3">Pricing & Stock</h2>
-        <div className="grid sm:grid-cols-3 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className={labelClass}>Price (₹) *</label>
             <input type="number" min="0" step="0.01" value={form.price} onChange={e => set('price', e.target.value)}
@@ -298,6 +305,47 @@ export default function ProductForm({ product }: { product?: Product }) {
             <label className={labelClass}>Stock (units)</label>
             <input type="number" min="0" value={form.stock} onChange={e => set('stock', e.target.value)}
               className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass}>Low-stock threshold (units)</label>
+            <input type="number" min="0" value={form.low_stock_threshold} onChange={e => set('low_stock_threshold', e.target.value)}
+              className={inputClass} />
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white border border-silver p-6 space-y-4">
+        <h2 className="font-medium text-navy-dark border-b border-silver pb-3">GST classification</h2>
+        <p className="text-sm text-amber-800" role="status">
+          {!form.hsn_code.trim() || form.gst_rate_percent === ''
+            ? 'Set HSN and GST rate before issuing an invoice. Confirm both with your CA.'
+            : 'HSN and GST rate are configured for this product.'}
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="product-hsn" className={labelClass}>HSN code</label>
+            <input
+              id="product-hsn"
+              value={form.hsn_code}
+              onChange={(event) => set('hsn_code', event.target.value)}
+              className={inputClass}
+              maxLength={20}
+              autoComplete="off"
+            />
+          </div>
+          <div>
+            <label htmlFor="product-gst-rate" className={labelClass}>GST rate (%)</label>
+            <input
+              id="product-gst-rate"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              value={form.gst_rate_percent}
+              onChange={(event) => set('gst_rate_percent', event.target.value)}
+              className={inputClass}
+              placeholder="Leave empty until confirmed"
+            />
           </div>
         </div>
       </div>

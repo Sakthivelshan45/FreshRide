@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { loginSchema, type LoginFormData } from '@/lib/validations/schemas'
+import { isActiveAdmin } from '@/lib/admin/admin-user-policy'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -19,7 +20,7 @@ export default function LoginPage() {
     setLoading(true)
     setError('')
     const supabase = createClient()
-    const { error: authError } = await supabase.auth.signInWithPassword({ email: data.email, password: data.password })
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({ email: data.email, password: data.password })
     if (authError) {
       const message = authError.message === 'Invalid login credentials'
         ? 'Email or password is incorrect. Check your password or use Forgot password.'
@@ -27,6 +28,25 @@ export default function LoginPage() {
       setError(message)
       setLoading(false)
     } else {
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('is_admin, is_active')
+        .eq('id', authData.user.id)
+        .maybeSingle()
+
+      if (profileError) {
+        console.error('Account status lookup after sign-in failed:', profileError)
+        await supabase.auth.signOut({ scope: 'local' })
+        setError('Could not verify your account status. Please try again.')
+        setLoading(false)
+        return
+      }
+      if (profile?.is_admin && !isActiveAdmin(profile)) {
+        await supabase.auth.signOut({ scope: 'local' })
+        setError('This administrator account has been deactivated. Contact an Owner.')
+        setLoading(false)
+        return
+      }
       router.replace('/')
       router.refresh()
     }
@@ -37,7 +57,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md bg-white border border-silver shadow-sm">
         <div className="bg-green-primary p-8 text-center">
           <div className="relative w-12 h-12 mx-auto mb-3">
-            <Image src="/images/logo.png" alt="Butterfly Fresh Ride" fill sizes="48px" className="object-contain" />
+            <Image src="/images/loogo.png" alt="Butterfly Fresh Ride" fill sizes="48px" className="object-contain" />
           </div>
           <h1 className="font-serif text-2xl text-white">Welcome Back</h1>
           <p className="text-green-light text-sm mt-1">Sign in to your account</p>

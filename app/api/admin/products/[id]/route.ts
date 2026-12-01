@@ -22,8 +22,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { data: profile } = await supabase.from('profiles').select('is_admin').eq('id', user.id).single()
-  if (!profile?.is_admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const { data: profile } = await supabase.from('profiles').select('is_admin, is_active').eq('id', user.id).single()
+  if (!profile?.is_admin || !profile.is_active) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const supabaseAdmin = createAdminClient()
 
@@ -49,14 +49,29 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       )
     }
 
-    const { error: visibilityError } = await supabaseAdmin
+    const { data: updatedProduct, error: visibilityError } = await supabaseAdmin
       .from('products')
       .update({ is_active: parsedVisibility.data.is_active, updated_at: new Date().toISOString() })
       .eq('id', parsedId.data)
+      .select('name, is_active')
+      .maybeSingle()
 
     if (visibilityError) {
       console.error('Product visibility update failed:', visibilityError)
       return NextResponse.json({ error: 'Could not update product visibility.' }, { status: 500 })
+    }
+    if (!updatedProduct) return NextResponse.json({ error: 'Product not found.' }, { status: 404 })
+
+    const { error: activityError } = await supabaseAdmin.from('admin_activity_log').insert({
+      actor_id: user.id,
+      action: updatedProduct.is_active ? 'activated' : 'deactivated',
+      entity_type: 'product',
+      entity_id: parsedId.data,
+      details: { product_name: updatedProduct.name, is_active: updatedProduct.is_active },
+    })
+    if (activityError) {
+      console.error('Product visibility activity log insert failed:', activityError)
+      return NextResponse.json({ error: 'Product visibility changed, but its activity could not be recorded.' }, { status: 500 })
     }
 
     return NextResponse.json({ success: true })
@@ -70,7 +85,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     )
   }
 
-  const { name, slug, short_description, description, category, feature_tags, is_active, price, compare_price, stock, image_url, images } = parsed.data
+  const { name, slug, short_description, description, category, feature_tags, is_active, price, compare_price, stock, low_stock_threshold, hsn_code, gst_rate_percent, image_url, images } = parsed.data
 
   let currentImages: { id: string }[] = []
   if (images !== undefined) {
@@ -97,7 +112,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { error: productError } = await supabaseAdmin
     .from('products')
-    .update({ name, slug, short_description, description, category, feature_tags, is_active, updated_at: new Date().toISOString() })
+    .update({
+      name,
+      slug,
+      short_description,
+      description,
+      category,
+      feature_tags,
+      is_active,
+      hsn_code,
+      gst_rate_bps: gst_rate_percent === null ? null : Math.round(gst_rate_percent * 100),
+      updated_at: new Date().toISOString(),
+    })
     .eq('id', parsedId.data)
 
   if (productError) {
@@ -119,7 +145,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (variant) {
     const { error: variantError } = await supabaseAdmin
       .from('product_variants')
-      .update({ price, compare_price, stock, is_active })
+      .update({ price, compare_price, stock, low_stock_threshold, is_active })
       .eq('id', variant.id)
     if (variantError) {
       console.error('Product variant update failed:', variantError)
@@ -132,6 +158,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       price,
       compare_price,
       stock,
+      low_stock_threshold,
       pack_quantity: 1,
       is_active,
       sort_order: 1,
@@ -228,6 +255,26 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
   }
 
+  const { error: activityError } = await supabaseAdmin.from('admin_activity_log').insert({
+    actor_id: user.id,
+    action: 'updated',
+    entity_type: 'product',
+    entity_id: parsedId.data,
+    details: {
+      product_name: name,
+      category,
+      price,
+      stock,
+      is_active,
+      hsn_code,
+      gst_rate_percent,
+    },
+  })
+  if (activityError) {
+    console.error('Product update activity log insert failed:', activityError)
+    return NextResponse.json({ error: 'Product updated, but its activity could not be recorded.' }, { status: 500 })
+  }
+
   return NextResponse.json({ success: true })
 }
 
@@ -246,10 +293,21 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
 
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { data: profile } = await supabase.from('profiles').select('is_admin').eq('id', user.id).single()
-  if (!profile?.is_admin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const { data: profile } = await supabase.from('profiles').select('is_admin, is_active').eq('id', user.id).single()
+  if (!profile?.is_admin || !profile.is_active) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const supabaseAdmin = createAdminClient()
+  const { data: product, error: lookupError } = await supabaseAdmin
+    .from('products')
+    .select('name')
+    .eq('id', parsedId.data)
+    .maybeSingle()
+  if (lookupError) {
+    console.error('Product lookup before deletion failed:', lookupError)
+    return NextResponse.json({ error: 'Could not load product details.' }, { status: 500 })
+  }
+  if (!product) return NextResponse.json({ error: 'Product not found.' }, { status: 404 })
+
   const { error } = await supabaseAdmin.from('products').delete().eq('id', parsedId.data)
   if (error) {
     console.error('Product delete failed:', error)
@@ -260,6 +318,18 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
       )
     }
     return NextResponse.json({ error: 'Could not delete product.' }, { status: 500 })
+  }
+
+  const { error: activityError } = await supabaseAdmin.from('admin_activity_log').insert({
+    actor_id: user.id,
+    action: 'deleted',
+    entity_type: 'product',
+    entity_id: parsedId.data,
+    details: { product_name: product.name },
+  })
+  if (activityError) {
+    console.error('Product deletion activity log insert failed:', activityError)
+    return NextResponse.json({ error: 'Product deleted, but its activity could not be recorded.' }, { status: 500 })
   }
 
   return NextResponse.json({ success: true })

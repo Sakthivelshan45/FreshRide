@@ -13,6 +13,8 @@ type CustomerDetails = {
     phone: string | null
     avatar_url: string | null
     is_admin: boolean
+    gstin: string | null
+    customer_tags: string[]
     created_at: string
   }
   addresses: {
@@ -269,6 +271,16 @@ export default function CustomerDetailsDialog({
                   </span>
                 </div>
                 <dl className="mt-5 grid gap-4 border-t border-[#E8EEF0] pt-4 sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs font-medium uppercase tracking-wide text-gray-600">GSTIN</dt>
+                    <dd className="mt-1 break-all font-mono text-xs text-navy-dark">{customer.gstin || 'Not provided'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-medium uppercase tracking-wide text-gray-600">Customer tags</dt>
+                    <dd className="mt-1 flex flex-wrap gap-1.5">
+                      {customer.customer_tags.map((tag) => <span key={tag} className="rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800">{tag}</span>)}
+                    </dd>
+                  </div>
                   <div>
                     <dt className="text-xs font-medium uppercase tracking-wide text-gray-600">Joined</dt>
                     <dd className="mt-1 flex items-center gap-2 text-sm text-navy-dark">

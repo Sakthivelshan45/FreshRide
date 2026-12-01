@@ -4,9 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { generateOrderNumber } from '@/lib/utils/helpers'
 import { cashOnDeliveryOrderSchema } from '@/lib/validations/schemas'
-
-const FREE_SHIPPING_THRESHOLD = 999
-const SHIPPING_COST = 99
+import { getShippingChargePaise } from '@/lib/store/shipping'
+import { toPaise } from '@/lib/gst/money'
 
 export async function POST(request: NextRequest) {
   const reference = randomUUID()
@@ -136,7 +135,8 @@ export async function POST(request: NextRequest) {
     }
 
     const afterDiscount = subtotal - discount
-    const shipping = afterDiscount >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_COST
+    const shippingPaise = await getShippingChargePaise(supabaseAdmin, toPaise(afterDiscount))
+    const shipping = shippingPaise / 100
     const total = afterDiscount + shipping
     if (!Number.isSafeInteger(Math.round(total * 100)) || total <= 0) {
       return NextResponse.json(
@@ -163,6 +163,8 @@ export async function POST(request: NextRequest) {
         state: formData.state,
         pincode: formData.pincode,
       },
+      buyer_business_name: formData.buyerBusinessName?.trim() || null,
+      buyer_gstin: formData.buyerGstin?.trim().toUpperCase() || null,
       status: 'created',
       fulfillment_status: 'pending',
       payment_method: 'cod',
@@ -208,6 +210,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (user?.id && formData.buyerGstin) {
+      const { error: customerTaxError } = await supabaseAdmin
+        .from('profiles')
+        .update({
+          gstin: formData.buyerGstin.toUpperCase(),
+          customer_tags: ['B2B'],
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', user.id)
+      if (customerTaxError) console.error('Could not update customer GSTIN from order details.')
+    }
+
     return NextResponse.json({ success: true, orderId, orderNumber })
   } catch {
     console.error(`Order creation failed at ${stage} (reference ${reference}).`)
@@ -228,7 +242,7 @@ export async function GET() {
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('is_admin')
+      .select('is_admin, is_active')
       .eq('id', user.id)
       .maybeSingle()
     if (profileError) throw profileError
@@ -237,7 +251,7 @@ export async function GET() {
       .from('orders')
       .select('*, order_items(*)')
       .order('created_at', { ascending: false })
-    if (!profile?.is_admin) query = query.eq('user_id', user.id)
+    if (!profile?.is_admin || !profile.is_active) query = query.eq('user_id', user.id)
 
     const { data, error } = await query
     if (error) throw error

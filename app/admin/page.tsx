@@ -117,19 +117,26 @@ export default async function AdminDashboardPage({
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('full_name, is_admin')
+    .select('full_name, is_admin, is_active')
     .eq('id', user.id)
     .single()
 
-  if (profileError || !profile?.is_admin) redirect('/account')
+  if (profileError || !profile?.is_admin || !profile.is_active) redirect('/account')
 
   const supabaseAdmin = createAdminClient()
+  const todayInIndia = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date())
   const [
     periodOrders,
     { data: recentData, error: recentError },
     { data: productsData, error: productsError },
     { count: pendingOrderCount, error: pendingError },
     { count: activeProductCount, error: activeProductError },
+    { count: followUpsDueToday, error: followUpsError },
   ] = await Promise.all([
     loadOrdersInRange(supabaseAdmin, dateRange.previousStartInclusive, dateRange.endExclusive),
     supabaseAdmin
@@ -139,10 +146,12 @@ export default async function AdminDashboardPage({
       .limit(100),
     supabaseAdmin
       .from('products')
-      .select('id, name, slug, is_active, product_variants(id, name, price, stock, is_active), product_images(url, alt, is_primary)')
+      .select('id, name, slug, is_active, product_variants(id, name, price, stock, low_stock_threshold, is_active), product_images(url, alt, is_primary)')
       .order('created_at', { ascending: false }),
     supabaseAdmin.from('orders').select('id', { count: 'exact', head: true }).eq('fulfillment_status', 'pending'),
     supabaseAdmin.from('products').select('id', { count: 'exact', head: true }).eq('is_active', true),
+    supabaseAdmin.from('business_enquiries').select('id', { count: 'exact', head: true })
+      .eq('follow_up_at', todayInIndia).in('status', ['new', 'contacted', 'quoted']),
   ])
 
   if (recentError) {
@@ -160,6 +169,10 @@ export default async function AdminDashboardPage({
   if (activeProductError) {
     console.error('Admin dashboard active product count failed:', activeProductError)
     throw new Error('Could not load active product totals.')
+  }
+  if (followUpsError) {
+    console.error('Admin dashboard follow-up count failed:', followUpsError)
+    throw new Error('Could not load follow-ups due today.')
   }
 
   const recentOrders = (recentData ?? []) as Array<OrderSummary & {
@@ -219,7 +232,7 @@ export default async function AdminDashboardPage({
     name: string
     slug: string
     is_active: boolean
-    product_variants: { id: string; name: string; price: number; stock: number; is_active: boolean }[]
+    product_variants: { id: string; name: string; price: number; stock: number; low_stock_threshold: number | null; is_active: boolean }[]
     product_images: { url: string; alt: string | null; is_primary: boolean }[]
   }>
   const productByVariant = new Map<string, string>()
@@ -272,6 +285,11 @@ export default async function AdminDashboardPage({
       comingSoon: product.product_variants.some((variant) => Number(variant.price) === 0),
     }
   }).sort((a, b) => b.unitsSold - a.unitsSold)
+  const lowStockProductCount = products.filter((product) =>
+    product.is_active && product.product_variants.some((variant) =>
+      variant.is_active && variant.stock <= (variant.low_stock_threshold ?? 10)
+    )
+  ).length
 
   const dashboardOrders: DashboardOrder[] = recentOrders.map((order) => ({
     id: order.id,
@@ -307,6 +325,8 @@ export default async function AdminDashboardPage({
       previousOrderCount={previousOrders.length}
       pendingOrderCount={pendingOrderCount ?? 0}
       activeProductCount={activeProductCount ?? 0}
+      lowStockProductCount={lowStockProductCount}
+      followUpsDueToday={followUpsDueToday ?? 0}
     />
   )
 }

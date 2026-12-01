@@ -87,7 +87,7 @@ export async function GET(request: NextRequest) {
 
     const { data: profile, error: profileError } = await supabase
       .from('profiles')
-      .select('is_admin')
+      .select('is_admin, is_active')
       .eq('id', user.id)
       .maybeSingle()
     if (profileError) {
@@ -97,7 +97,7 @@ export async function GET(request: NextRequest) {
         { status: 500 }
       )
     }
-    if (!profile?.is_admin) {
+    if (!profile?.is_admin || !profile.is_active) {
       return NextResponse.json({ success: false, error: 'Forbidden.' }, { status: 403 })
     }
 

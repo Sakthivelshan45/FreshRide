@@ -4,9 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { generateOrderNumber } from '@/lib/utils/helpers'
 import { razorpayCreateOrderSchema } from '@/lib/validations/schemas'
-
-const FREE_SHIPPING_THRESHOLD = 999
-const SHIPPING_COST = 99
+import { getShippingChargePaise } from '@/lib/store/shipping'
+import { toPaise } from '@/lib/gst/money'
 
 export async function POST(request: NextRequest) {
   const reference = randomUUID()
@@ -134,7 +133,8 @@ export async function POST(request: NextRequest) {
     }
 
     const afterDiscount = subtotal - discount
-    const shipping = afterDiscount >= FREE_SHIPPING_THRESHOLD ? 0 : SHIPPING_COST
+    const shippingPaise = await getShippingChargePaise(supabaseAdmin, toPaise(afterDiscount))
+    const shipping = shippingPaise / 100
     const total = afterDiscount + shipping
     const amount = Math.round(total * 100)
     if (!Number.isSafeInteger(amount) || amount <= 0) {
@@ -197,6 +197,8 @@ export async function POST(request: NextRequest) {
       customer_email: customer.email,
       customer_phone: customer.phone,
       shipping_address: shippingAddress,
+      buyer_business_name: customer.buyerBusinessName?.trim() || null,
+      buyer_gstin: customer.buyerGstin?.trim().toUpperCase() || null,
       status: 'created',
       fulfillment_status: 'pending',
       payment_method: 'razorpay',
@@ -252,6 +254,18 @@ export async function POST(request: NextRequest) {
           { status: 409 }
         )
       }
+    }
+
+    if (userId && customer.buyerGstin) {
+      const { error: customerTaxError } = await supabaseAdmin
+        .from('profiles')
+        .update({
+          gstin: customer.buyerGstin.toUpperCase(),
+          customer_tags: ['B2B'],
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', userId)
+      if (customerTaxError) console.error('Could not update customer GSTIN from order details.')
     }
 
     return NextResponse.json({

@@ -32,10 +32,10 @@ export default async function AdminPaymentsPage({
   if (!user) redirect('/account/login')
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('is_admin')
+    .select('is_admin, is_active')
     .eq('id', user.id)
     .single()
-  if (profileError || !profile?.is_admin) redirect('/account')
+  if (profileError || !profile?.is_admin || !profile.is_active) redirect('/account')
 
   const supabaseAdmin = createAdminClient()
   let matchingOrderIds: string[] | null = null

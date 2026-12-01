@@ -52,7 +52,7 @@ export async function POST(request: Request) {
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('is_admin')
+    .select('is_admin, is_active')
     .eq('id', user.id)
     .maybeSingle()
 
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     console.error('Product image upload admin check failed:', profileError)
     return NextResponse.json({ error: 'Could not verify admin access.' }, { status: 500 })
   }
-  if (!profile?.is_admin) {
+  if (!profile?.is_admin || !profile.is_active) {
     return NextResponse.json({ error: 'Only admins can upload product images.' }, { status: 403 })
   }
 

@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useMemo } from 'react'
-import { Building2, Mail, MessageSquare, Phone } from 'lucide-react'
+import { useCallback, useMemo, useState } from 'react'
+import { Building2, Mail, MessageSquare, Phone, Save } from 'lucide-react'
 import type { Database } from '@/types/database'
 import { createClient } from '@/lib/supabase/client'
 import { useAdminRealtimeToast } from '@/components/admin/useAdminRealtimeToast'
@@ -14,8 +14,76 @@ const statusColors: Record<string, string> = {
   new: 'bg-blue-100 text-blue-700',
   contacted: 'bg-amber-100 text-amber-700',
   quoted: 'bg-purple-100 text-purple-700',
-  converted: 'bg-green-100 text-green-700',
-  closed: 'bg-gray-100 text-gray-600',
+  won: 'bg-green-100 text-green-700',
+  lost: 'bg-gray-100 text-gray-600',
+}
+
+function EnquiryControls({
+  enquiry,
+  onSaved,
+}: {
+  enquiry: BusinessEnquiry
+  onSaved: (updated: BusinessEnquiry) => void
+}) {
+  const [status, setStatus] = useState(enquiry.status)
+  const [notes, setNotes] = useState(enquiry.admin_notes ?? '')
+  const [followUp, setFollowUp] = useState(enquiry.follow_up_at ?? '')
+  const [gstin, setGstin] = useState(enquiry.buyer_gstin ?? '')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  async function save() {
+    setSaving(true)
+    setError('')
+    try {
+      const response = await fetch(`/api/admin/enquiries/${enquiry.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status,
+          admin_notes: notes.trim() || null,
+          follow_up_at: followUp || null,
+          buyer_gstin: gstin.trim().toUpperCase() || null,
+        }),
+      })
+      const result = await response.json() as { enquiry?: BusinessEnquiry; error?: string }
+      if (!response.ok || !result.enquiry) throw new Error(result.error || 'Could not update this enquiry.')
+      onSaved(result.enquiry)
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Could not update this enquiry.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="mt-4 border-t border-silver pt-4">
+      {error && <p role="alert" className="mb-3 text-xs text-red-700">{error}</p>}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-xs font-medium text-navy-dark">Status
+          <select value={status} onChange={(event) => setStatus(event.target.value as BusinessEnquiry['status'])} className="mt-1 block min-h-10 w-full rounded-md border border-silver bg-white px-2 text-sm">
+            {['new', 'contacted', 'quoted', 'won', 'lost', ...(status === 'converted' || status === 'closed' ? [status] : [])].map((option) => (
+              <option key={option} value={option}>{option.replace(/^\w/, (letter) => letter.toUpperCase())}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-medium text-navy-dark">Follow-up date
+          <input type="date" value={followUp} onChange={(event) => setFollowUp(event.target.value)} className="mt-1 block min-h-10 w-full rounded-md border border-silver bg-white px-2 text-sm" />
+        </label>
+        <label className="text-xs font-medium text-navy-dark">Buyer GSTIN (optional)
+          <input value={gstin} onChange={(event) => setGstin(event.target.value.toUpperCase())} maxLength={15} className="mt-1 block min-h-10 w-full rounded-md border border-silver bg-white px-2 text-sm uppercase" />
+        </label>
+        <div className="flex items-end">
+          <button type="button" onClick={() => void save()} disabled={saving} className="inline-flex min-h-10 items-center gap-2 rounded-md bg-green-primary px-3 text-sm font-medium text-white hover:bg-green-primary/90 disabled:opacity-60">
+            <Save aria-hidden="true" size={14} /> {saving ? 'Saving…' : 'Save updates'}
+          </button>
+        </div>
+      </div>
+      <label className="mt-3 block text-xs font-medium text-navy-dark">Admin notes
+        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={5000} rows={2} className="mt-1 block w-full resize-y rounded-md border border-silver bg-white p-2 text-sm" />
+      </label>
+    </div>
+  )
 }
 
 async function fetchEnquiryById(id: string): Promise<BusinessEnquiry | null> {
@@ -116,7 +184,7 @@ export default function EnquiriesLiveView({
           <p className="text-sm text-green-secondary mt-1">{enquiries.length} total enquiries</p>
         </div>
         <div className="flex gap-3">
-          {['new', 'contacted', 'quoted', 'converted'].map((status) => (
+          {['new', 'contacted', 'quoted', 'won', 'lost'].map((status) => (
             <div key={status} className="text-center">
               <p className="text-lg font-bold text-navy-dark">
                 {enquiries.filter((enquiry) => enquiry.status === status).length}
@@ -169,6 +237,13 @@ export default function EnquiriesLiveView({
               {enquiry.requirements && (
                 <p className="text-xs text-green-secondary bg-light-bg p-3">{enquiry.requirements}</p>
               )}
+              {enquiry.admin_notes && <p className="mt-3 text-xs text-slate-700"><span className="font-semibold">Admin notes:</span> {enquiry.admin_notes}</p>}
+              {enquiry.follow_up_at && <p className="mt-2 text-xs text-slate-600">Follow-up: {new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(`${enquiry.follow_up_at}T00:00:00`))}</p>}
+              <EnquiryControls
+                key={`${enquiry.id}-${enquiry.status}-${enquiry.follow_up_at ?? ''}`}
+                enquiry={enquiry}
+                onSaved={(updated) => setEnquiries((current) => current.map((item) => item.id === updated.id ? updated : item))}
+              />
             </div>
           ))}
         </div>

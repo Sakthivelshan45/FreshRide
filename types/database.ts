@@ -21,6 +21,8 @@ export interface Database {
           updated_at: string
           category: string | null
           feature_tags: string[]
+          hsn_code: string | null
+          gst_rate_bps: number | null
         }
         Insert: {
           id?: string
@@ -33,6 +35,8 @@ export interface Database {
           updated_at?: string
           category?: string | null
           feature_tags?: string[]
+          hsn_code?: string | null
+          gst_rate_bps?: number | null
         }
         Update: Partial<Database['public']['Tables']['products']['Insert']>
         Relationships: []
@@ -51,6 +55,7 @@ export interface Database {
           sort_order: number
           image_url: string | null
           hover_image_url: string | null
+          low_stock_threshold: number | null
           created_at: string
           updated_at: string
         }
@@ -67,6 +72,7 @@ export interface Database {
           sort_order?: number
           image_url?: string | null
           hover_image_url?: string | null
+          low_stock_threshold?: number | null
           created_at?: string
           updated_at?: string
         }
@@ -110,6 +116,10 @@ export interface Database {
           phone: string | null
           avatar_path: string | null
           is_admin: boolean
+          is_active: boolean
+          admin_role: 'owner' | 'staff' | null
+          gstin: string | null
+          customer_tags: string[] | null
           created_at: string
           updated_at: string
         }
@@ -119,6 +129,10 @@ export interface Database {
           phone?: string | null
           avatar_path?: string | null
           is_admin?: boolean
+          is_active?: boolean
+          admin_role?: 'owner' | 'staff' | null
+          gstin?: string | null
+          customer_tags?: string[] | null
           created_at?: string
           updated_at?: string
         }
@@ -185,6 +199,12 @@ export interface Database {
           total: number
           notes: string | null
           tracking_number: string | null
+          buyer_gstin: string | null
+          buyer_business_name: string | null
+          courier_name: string | null
+          tracking_url: string | null
+          shipped_at: string | null
+          estimated_delivery_at: string | null
           razorpay_order_id: string | null
           razorpay_payment_id: string | null
           amount: number
@@ -209,6 +229,12 @@ export interface Database {
           total: number
           notes?: string | null
           tracking_number?: string | null
+          buyer_gstin?: string | null
+          buyer_business_name?: string | null
+          courier_name?: string | null
+          tracking_url?: string | null
+          shipped_at?: string | null
+          estimated_delivery_at?: string | null
           razorpay_order_id?: string | null
           razorpay_payment_id?: string | null
           amount: number
@@ -293,11 +319,277 @@ export interface Database {
           quantity: string
           location: string
           requirements: string | null
-          status: 'new' | 'contacted' | 'quoted' | 'converted' | 'closed'
+          status: 'new' | 'contacted' | 'quoted' | 'won' | 'lost' | 'converted' | 'closed'
+          buyer_gstin: string | null
+          follow_up_at: string | null
+          admin_notes: string | null
+          quote_number: string | null
           created_at: string
         }
-        Insert: Omit<Database['public']['Tables']['business_enquiries']['Row'], 'id' | 'created_at'>
+        Insert: Omit<Database['public']['Tables']['business_enquiries']['Row'], 'id' | 'created_at' | 'buyer_gstin' | 'follow_up_at' | 'admin_notes' | 'quote_number'> & {
+          buyer_gstin?: string | null
+          follow_up_at?: string | null
+          admin_notes?: string | null
+          quote_number?: string | null
+        }
         Update: Partial<Database['public']['Tables']['business_enquiries']['Insert']>
+        Relationships: []
+      }
+      gst_settings: {
+        Row: {
+          id: boolean
+          legal_business_name: string | null
+          trade_name: string | null
+          gstin: string | null
+          pan: string | null
+          registered_address: string | null
+          state_code: string | null
+          state_name: string | null
+          phone: string | null
+          email: string | null
+          logo_path: string | null
+          bank_details: Json | null
+          invoice_prefix: string
+          credit_note_prefix: string
+          terms: string | null
+          notes: string | null
+          authorised_signatory_name: string | null
+          product_prices_include_gst: boolean
+          shipping_gst_rate_bps: number | null
+          shipping_prices_include_gst: boolean
+          shipping_hsn_code: string | null
+          updated_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: boolean
+          legal_business_name?: string | null
+          trade_name?: string | null
+          gstin?: string | null
+          pan?: string | null
+          registered_address?: string | null
+          state_code?: string | null
+          state_name?: string | null
+          phone?: string | null
+          email?: string | null
+          logo_path?: string | null
+          bank_details?: Json | null
+          invoice_prefix?: string
+          credit_note_prefix?: string
+          terms?: string | null
+          notes?: string | null
+          authorised_signatory_name?: string | null
+          product_prices_include_gst?: boolean
+          shipping_gst_rate_bps?: number | null
+          shipping_prices_include_gst?: boolean
+          shipping_hsn_code?: string | null
+          updated_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['gst_settings']['Insert']>
+        Relationships: []
+      }
+      business_settings: {
+        Row: {
+          id: boolean
+          store_name: string | null
+          shipping_rates: Json | null
+          notification_email: string | null
+          whatsapp_number: string | null
+          updated_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: boolean
+          store_name?: string | null
+          shipping_rates?: Json | null
+          notification_email?: string | null
+          whatsapp_number?: string | null
+          updated_by?: string | null
+          updated_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['business_settings']['Insert']>
+        Relationships: []
+      }
+      invoice_sequences: {
+        Row: { financial_year: string; document_type: 'invoice' | 'credit_note'; last_number: number }
+        Insert: { financial_year: string; document_type: 'invoice' | 'credit_note'; last_number: number }
+        Update: Partial<Database['public']['Tables']['invoice_sequences']['Insert']>
+        Relationships: []
+      }
+      invoices: {
+        Row: {
+          id: string
+          order_id: string
+          invoice_number: string
+          financial_year: string
+          issued_at: string
+          place_of_supply_state_code: string
+          seller_snapshot: Json
+          buyer_snapshot: Json
+          subtotal_paise: number
+          discount_paise: number
+          shipping_paise: number
+          taxable_value_paise: number
+          cgst_paise: number
+          sgst_paise: number
+          igst_paise: number
+          total_tax_paise: number
+          total_paise: number
+          total_in_words: string
+          created_by: string | null
+          created_at: string
+        }
+        Insert: Omit<Database['public']['Tables']['invoices']['Row'], 'id' | 'issued_at' | 'created_at'>
+        Update: Partial<Database['public']['Tables']['invoices']['Insert']>
+        Relationships: []
+      }
+      invoice_lines: {
+        Row: {
+          id: string
+          invoice_id: string
+          line_number: number
+          line_type: 'product' | 'shipping'
+          description: string
+          hsn_code: string | null
+          quantity: number
+          unit_price_paise: number
+          taxable_value_paise: number
+          gst_rate_bps: number
+          cgst_paise: number
+          sgst_paise: number
+          igst_paise: number
+          total_paise: number
+        }
+        Insert: Omit<Database['public']['Tables']['invoice_lines']['Row'], 'id'>
+        Update: Partial<Database['public']['Tables']['invoice_lines']['Insert']>
+        Relationships: []
+      }
+      refunds: {
+        Row: {
+          id: string
+          order_id: string
+          amount_paise: number
+          reason: string
+          status: 'requested' | 'approved' | 'refunded' | 'rejected'
+          requested_by: string | null
+          approved_by: string | null
+          processed_at: string | null
+          credit_note_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: Omit<Database['public']['Tables']['refunds']['Row'], 'id' | 'created_at' | 'updated_at'>
+        Update: Partial<Database['public']['Tables']['refunds']['Insert']> & { updated_at?: string }
+        Relationships: []
+      }
+      credit_notes: {
+        Row: {
+          id: string
+          invoice_id: string
+          refund_id: string
+          credit_note_number: string
+          financial_year: string
+          issued_at: string
+          reason: string
+          seller_snapshot: Json
+          buyer_snapshot: Json
+          taxable_value_paise: number
+          cgst_paise: number
+          sgst_paise: number
+          igst_paise: number
+          total_tax_paise: number
+          total_paise: number
+          total_in_words: string
+          created_by: string | null
+          created_at: string
+        }
+        Insert: Omit<Database['public']['Tables']['credit_notes']['Row'], 'id' | 'issued_at' | 'created_at'>
+        Update: Partial<Database['public']['Tables']['credit_notes']['Insert']>
+        Relationships: []
+      }
+      credit_note_lines: {
+        Row: {
+          id: string
+          credit_note_id: string
+          line_number: number
+          description: string
+          hsn_code: string | null
+          quantity: number
+          taxable_value_paise: number
+          gst_rate_bps: number
+          cgst_paise: number
+          sgst_paise: number
+          igst_paise: number
+          total_paise: number
+        }
+        Insert: Omit<Database['public']['Tables']['credit_note_lines']['Row'], 'id'>
+        Update: Partial<Database['public']['Tables']['credit_note_lines']['Insert']>
+        Relationships: []
+      }
+      quotes: {
+        Row: {
+          id: string
+          enquiry_id: string
+          quote_number: string
+          quote_data: Json
+          subtotal_paise: number
+          total_tax_paise: number
+          total_paise: number
+          valid_until: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: Omit<Database['public']['Tables']['quotes']['Row'], 'id' | 'created_at'>
+        Update: Partial<Database['public']['Tables']['quotes']['Insert']>
+        Relationships: []
+      }
+      admin_activity_log: {
+        Row: {
+          id: number
+          actor_id: string | null
+          action: string
+          entity_type: string
+          entity_id: string | null
+          details: Json
+          created_at: string
+        }
+        Insert: {
+          id?: number
+          actor_id?: string | null
+          action: string
+          entity_type: string
+          entity_id?: string | null
+          details?: Json
+          created_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['admin_activity_log']['Insert']>
+        Relationships: []
+      }
+      admin_notifications: {
+        Row: {
+          id: number
+          recipient_id: string
+          kind: 'new_order' | 'new_enquiry' | 'low_stock' | 'failed_payment'
+          title: string
+          message: string
+          href: string | null
+          is_read: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: number
+          recipient_id: string
+          kind: Database['public']['Tables']['admin_notifications']['Row']['kind']
+          title: string
+          message: string
+          href?: string | null
+          is_read?: boolean
+          created_at?: string
+        }
+        Update: Partial<Database['public']['Tables']['admin_notifications']['Insert']>
         Relationships: []
       }
       testimonials: {
@@ -357,7 +649,47 @@ export interface Database {
       }
     }
     Views: Record<string, never>
-    Functions: Record<string, never>
+    Functions: {
+      current_admin_role: {
+        Args: Record<string, never>
+        Returns: string | null
+      }
+      confirm_order_and_decrement_stock: {
+        Args: { p_order_id: string; p_actor_id: string }
+        Returns: string
+      }
+      change_admin_account: {
+        Args: {
+          p_actor_id: string
+          p_target_id: string
+          p_expected_role: string
+          p_expected_is_active: boolean
+          p_new_role: string
+          p_new_is_active: boolean
+        }
+        Returns: {
+          outcome: string
+          updated_admin_role: string | null
+          updated_is_active: boolean | null
+          previous_admin_role: string | null
+          previous_is_active: boolean | null
+          affected_admin_name: string | null
+          affected_admin_email: string | null
+        }[]
+      }
+      issue_gst_invoice: {
+        Args: { p_order_id: string; p_issue_date: string; p_prefix: string; p_data: Json; p_created_by: string }
+        Returns: { invoice_id: string; invoice_number: string }[]
+      }
+      issue_gst_credit_note: {
+        Args: { p_refund_id: string; p_issue_date: string; p_prefix: string; p_data: Json; p_created_by: string }
+        Returns: { issued_credit_note_id: string; credit_note_number: string }[]
+      }
+      request_order_refund: {
+        Args: { p_order_id: string; p_amount_paise: number; p_reason: string; p_requested_by: string }
+        Returns: string
+      }
+    }
     Enums: Record<string, never>
   }
 }

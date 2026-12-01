@@ -13,10 +13,18 @@ import {
   Users,
   CreditCard,
   ExternalLink,
+  FileText,
   Menu,
+  BarChart3,
+  RotateCcw,
+  ScrollText,
+  Tag,
+  Truck,
+  UserCog,
   X,
 } from 'lucide-react'
 import AdminSignOutButton from '@/components/admin/AdminSignOutButton'
+import type { AdminRole } from '@/lib/admin/authorization'
 
 const navGroups = [
   {
@@ -29,6 +37,7 @@ const navGroups = [
       { href: '/admin/orders', icon: ShoppingBag, label: 'Orders' },
       { href: '/admin/products', icon: Package, label: 'Products' },
       { href: '/admin/customers', icon: Users, label: 'Customers' },
+      { href: '/admin/coupons', icon: Tag, label: 'Coupons' },
     ],
   },
   {
@@ -36,15 +45,36 @@ const navGroups = [
     items: [
       { href: '/admin/payments', icon: CreditCard, label: 'Payments' },
       { href: '/admin/enquiries', icon: MessageSquare, label: 'B2B enquiries' },
+      { href: '/admin/invoices', icon: FileText, label: 'Invoices', ownerOnly: true },
+      { href: '/admin/shipping', icon: Truck, label: 'Shipping' },
+      { href: '/admin/refunds', icon: RotateCcw, label: 'Refunds' },
     ],
   },
   {
+    label: 'Reports',
+    items: [{ href: '/admin/reports', icon: BarChart3, label: 'GST reports', ownerOnly: true }],
+  },
+  {
     label: 'Configuration',
-    items: [{ href: '/admin/content', icon: Settings, label: 'Website content' }],
+    items: [
+      { href: '/admin/settings/gst', icon: Settings, label: 'Business and GST', ownerOnly: true },
+      { href: '/admin/settings/store', icon: Settings, label: 'Store settings', ownerOnly: true },
+      { href: '/admin/users', icon: UserCog, label: 'Users', ownerOnly: true },
+      { href: '/admin/activity', icon: ScrollText, label: 'Activity log' },
+      { href: '/admin/content', icon: Settings, label: 'Website content' },
+    ],
   },
 ]
 
-export default function AdminSidebar() {
+export default function AdminSidebar({
+  role,
+  pendingOrders,
+  newEnquiries,
+}: {
+  role: AdminRole
+  pendingOrders: number
+  newEnquiries: number
+}) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
 
@@ -58,7 +88,7 @@ export default function AdminSidebar() {
       <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-white/10 bg-[#1F4D3A] px-4 lg:hidden">
         <Link href="/admin" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
           <span className="relative h-8 w-8 shrink-0">
-            <Image src="/images/logo.png" alt="" fill sizes="32px" className="object-contain" />
+            <Image src="/images/loogo.png" alt="" fill sizes="32px" className="object-contain" />
           </span>
           <span>
             <span className="block text-xs font-bold tracking-widest text-white">BUTTERFLY</span>
@@ -94,7 +124,7 @@ export default function AdminSidebar() {
       >
         <div className="flex h-[72px] items-center gap-3 border-b border-white/10 px-5">
           <span className="relative h-9 w-9 shrink-0">
-            <Image src="/images/logo.png" alt="" fill sizes="36px" className="object-contain" />
+            <Image src="/images/loogo.png" alt="" fill sizes="36px" className="object-contain" />
           </span>
           <span>
             <span className="block text-xs font-bold tracking-widest">BUTTERFLY</span>
@@ -111,14 +141,18 @@ export default function AdminSidebar() {
         </div>
 
         <nav aria-label="Admin navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
-          {navGroups.map((group) => (
+          {navGroups.map((group) => {
+            const items = group.items.filter((item) => !('ownerOnly' in item && item.ownerOnly) || role === 'owner')
+            if (!items.length) return null
+            return (
             <section key={group.label}>
               <h2 className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-green-100/75">
                 {group.label}
               </h2>
               <ul className="space-y-1">
-                {group.items.map(({ href, icon: Icon, label }) => {
+                {items.map(({ href, icon: Icon, label }) => {
                   const active = pathname === href || (href !== '/admin' && pathname.startsWith(href))
+                  const count = href === '/admin/orders' ? pendingOrders : href === '/admin/enquiries' ? newEnquiries : 0
                   return (
                     <li key={href}>
                       <Link
@@ -132,14 +166,20 @@ export default function AdminSidebar() {
                         }`}
                       >
                         <Icon aria-hidden="true" size={17} strokeWidth={1.8} />
-                        {label}
+                        <span className="min-w-0 flex-1">{label}</span>
+                        {count > 0 && (
+                          <span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] tabular-nums" aria-label={`${count} ${label.toLowerCase()}`}>
+                            {count > 99 ? '99+' : count}
+                          </span>
+                        )}
                       </Link>
                     </li>
                   )
                 })}
               </ul>
             </section>
-          ))}
+            )
+          })}
         </nav>
 
         <div className="space-y-1 border-t border-white/10 p-3">

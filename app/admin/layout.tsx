@@ -3,26 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import AdminSidebar from '@/components/admin/AdminSidebar'
 import AdminTopBar from '@/components/admin/AdminTopBar'
-
-async function loadLowStockProductCount(supabaseAdmin: ReturnType<typeof createAdminClient>) {
-  const productIds = new Set<string>()
-  for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await supabaseAdmin
-      .from('product_variants')
-      .select('product_id')
-      .lte('stock', 10)
-      .range(offset, offset + 999)
-
-    if (error) {
-      console.error('Admin low-stock alert count failed:', error)
-      return null
-    }
-
-    for (const variant of data) productIds.add(variant.product_id)
-    if (data.length < 1000) break
-  }
-  return productIds.size
-}
+import type { AdminRole } from '@/lib/admin/authorization'
 
 function getMetadataAvatarUrl(userMetadata: unknown) {
   if (!userMetadata || typeof userMetadata !== 'object') return null
@@ -67,22 +48,20 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('is_admin, full_name, avatar_path')
+    .select('is_admin, is_active, admin_role, full_name, avatar_path')
     .eq('id', user.id)
     .single()
 
-  if (profileError || !profile?.is_admin) redirect('/account')
+  if (profileError || !profile?.is_admin || !profile.is_active) redirect('/account')
 
   const supabaseAdmin = createAdminClient()
   const [
     pendingResult,
     enquiriesResult,
-    lowStockProducts,
     adminAvatarUrl,
   ] = await Promise.all([
     supabaseAdmin.from('orders').select('id', { count: 'exact', head: true }).eq('fulfillment_status', 'pending'),
     supabaseAdmin.from('business_enquiries').select('id', { count: 'exact', head: true }).eq('status', 'new'),
-    loadLowStockProductCount(supabaseAdmin),
     loadAdminAvatarUrl(supabaseAdmin, profile.avatar_path, user.user_metadata),
   ])
 
@@ -94,18 +73,20 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     (typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name.trim() : '') ||
     user.email?.split('@')[0] ||
     'Admin'
+  const adminRole: AdminRole = profile.admin_role ?? 'owner'
 
   return (
-    <div className="min-h-screen bg-[#F6F8F6]">
-      <AdminSidebar />
+    <div className="min-h-screen bg-[#F6F8F6] font-sans">
+      <AdminSidebar
+        role={adminRole}
+        pendingOrders={pendingResult.count ?? 0}
+        newEnquiries={enquiriesResult.count ?? 0}
+      />
       <main className="min-h-screen min-w-0 pt-14 lg:ml-60 lg:pt-0">
         <AdminTopBar
           adminName={adminName}
           adminEmail={user.email ?? ''}
           adminAvatarUrl={adminAvatarUrl}
-          pendingOrders={pendingResult.error ? null : pendingResult.count ?? 0}
-          newEnquiries={enquiriesResult.error ? null : enquiriesResult.count ?? 0}
-          lowStockProducts={lowStockProducts}
         />
         {children}
       </main>

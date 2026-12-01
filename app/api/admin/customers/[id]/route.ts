@@ -21,7 +21,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const { data: adminProfile, error: profileError } = await supabase
     .from('profiles')
-    .select('is_admin')
+    .select('is_admin, is_active')
     .eq('id', user.id)
     .maybeSingle()
 
@@ -29,7 +29,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     console.error('Customer details admin check failed:', profileError)
     return NextResponse.json({ error: 'Could not verify admin access.' }, { status: 500 })
   }
-  if (!adminProfile?.is_admin) {
+  if (!adminProfile?.is_admin || !adminProfile.is_active) {
     return NextResponse.json({ error: 'Forbidden.' }, { status: 403 })
   }
 
@@ -38,7 +38,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const { data: profile, error: customerError } = await supabaseAdmin
     .from('profiles')
-    .select('id, full_name, phone, avatar_path, is_admin, created_at')
+    .select('id, full_name, phone, avatar_path, is_admin, gstin, customer_tags, created_at')
     .eq('id', customerId)
     .maybeSingle()
 
@@ -190,6 +190,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       phone: profile.phone,
       avatar_url: avatarUrl,
       is_admin: profile.is_admin,
+      gstin: profile.gstin,
+      customer_tags: profile.customer_tags ?? (profile.gstin ? ['B2B'] : ['B2C']),
       created_at: profile.created_at,
     },
     addresses,

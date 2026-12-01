@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import type { Database } from '@/types/database'
-import { createClient } from '@/lib/supabase/server'
+import { redirect } from 'next/navigation'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { checkAdminAccess } from '@/lib/admin/authorization'
 import { ArrowLeft, MessageSquare } from 'lucide-react'
 import EnquiriesExportControls from '@/components/admin/EnquiriesExportControls'
 import EnquiriesLiveView from '@/components/admin/EnquiriesLiveView'
@@ -11,17 +13,18 @@ export const metadata: Metadata = { title: 'B2B Enquiries | Admin' }
 type BusinessEnquiry = Database['public']['Tables']['business_enquiries']['Row']
 
 export default async function AdminEnquiriesPage() {
-  let enquiries: BusinessEnquiry[] = []
-
-  try {
-    const supabase = await createClient()
-    const { data } = await supabase
-      .from('business_enquiries')
-      .select('*')
-      .order('created_at', { ascending: false })
-    if (data) enquiries = data
-  } catch {
-    // DB not configured
+  const access = await checkAdminAccess('staff')
+  if (!access.authorized) {
+    if (access.status === 500) throw new Error(access.message)
+    redirect(access.status === 401 ? '/account/login' : '/admin')
+  }
+  const { data: enquiries, error } = await createAdminClient()
+    .from('business_enquiries')
+    .select('*')
+    .order('created_at', { ascending: false })
+  if (error) {
+    console.error('Admin enquiries page load failed:', error)
+    throw new Error('Could not load business enquiries.')
   }
 
   return (
@@ -38,7 +41,7 @@ export default async function AdminEnquiriesPage() {
 
       <div className="max-w-6xl mx-auto p-8">
         <EnquiriesExportControls />
-        <EnquiriesLiveView initialEnquiries={enquiries} />
+        <EnquiriesLiveView initialEnquiries={enquiries as BusinessEnquiry[]} />
       </div>
     </div>
   )

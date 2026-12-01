@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import {
   adminFaqSchema,
@@ -38,7 +39,7 @@ async function getAdminClient() {
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('is_admin')
+    .select('is_admin, is_active')
     .eq('id', user.id)
     .single()
 
@@ -46,11 +47,11 @@ async function getAdminClient() {
     console.error('Content editor admin check failed:', profileError)
     return { response: NextResponse.json({ error: 'Could not verify admin access.' }, { status: 500 }) }
   }
-  if (!profile?.is_admin) {
+  if (!profile?.is_admin || !profile.is_active) {
     return { response: NextResponse.json({ error: 'Forbidden.' }, { status: 403 }) }
   }
 
-  return { admin: supabase }
+  return { admin: supabase, activityAdmin: createAdminClient(), actorId: user.id }
 }
 
 async function readJson(request: Request) {
@@ -79,6 +80,21 @@ export async function POST(request: Request) {
   if (result.error) {
     console.error('Content creation failed:', result.error)
     return NextResponse.json({ error: 'Could not create content.' }, { status: 500 })
+  }
+
+  const { error: activityError } = await access.activityAdmin.from('admin_activity_log').insert({
+    actor_id: access.actorId,
+    action: 'created',
+    entity_type: 'site_content',
+    entity_id: result.data.id,
+    details: {
+      content_type: parsed.data.type,
+      fields: Object.keys(parsed.data.data),
+    },
+  })
+  if (activityError) {
+    console.error('Content creation activity log insert failed:', activityError)
+    return NextResponse.json({ error: 'Content created, but its activity could not be recorded.' }, { status: 500 })
   }
 
   revalidatePath('/')
@@ -110,6 +126,21 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Could not save contact page settings. Apply the latest Supabase migration and try again.' }, { status: 500 })
     }
 
+    const { error: activityError } = await access.activityAdmin.from('admin_activity_log').insert({
+      actor_id: access.actorId,
+      action: 'updated',
+      entity_type: 'site_content',
+      entity_id: 'contact_page',
+      details: {
+        content_type: 'contact_page',
+        fields: Object.keys(parsed.data.data),
+      },
+    })
+    if (activityError) {
+      console.error('Contact page activity log insert failed:', activityError)
+      return NextResponse.json({ error: 'Contact page saved, but its activity could not be recorded.' }, { status: 500 })
+    }
+
     revalidatePath('/contact')
     return NextResponse.json({ success: true })
   }
@@ -129,6 +160,21 @@ export async function PATCH(request: Request) {
   if (result.error) {
     console.error('Content update failed:', result.error)
     return NextResponse.json({ error: 'Could not update content.' }, { status: 500 })
+  }
+
+  const { error: activityError } = await access.activityAdmin.from('admin_activity_log').insert({
+    actor_id: access.actorId,
+    action: 'updated',
+    entity_type: 'site_content',
+    entity_id: parsed.data.id,
+    details: {
+      content_type: parsed.data.type,
+      fields: Object.keys(parsed.data.data),
+    },
+  })
+  if (activityError) {
+    console.error('Content update activity log insert failed:', activityError)
+    return NextResponse.json({ error: 'Content updated, but its activity could not be recorded.' }, { status: 500 })
   }
 
   revalidatePath('/')
@@ -153,6 +199,18 @@ export async function DELETE(request: Request) {
   if (error) {
     console.error('Content deletion failed:', error)
     return NextResponse.json({ error: 'Could not delete content.' }, { status: 500 })
+  }
+
+  const { error: activityError } = await access.activityAdmin.from('admin_activity_log').insert({
+    actor_id: access.actorId,
+    action: 'deleted',
+    entity_type: 'site_content',
+    entity_id: parsed.data.id,
+    details: { content_type: parsed.data.type },
+  })
+  if (activityError) {
+    console.error('Content deletion activity log insert failed:', activityError)
+    return NextResponse.json({ error: 'Content deleted, but its activity could not be recorded.' }, { status: 500 })
   }
 
   revalidatePath('/')

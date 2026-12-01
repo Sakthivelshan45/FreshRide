@@ -6,6 +6,7 @@ import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { Bell, ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import AdminSignOutButton from '@/components/admin/AdminSignOutButton'
+import type { Database } from '@/types/database'
 
 type SearchResult = {
   id: string
@@ -14,8 +15,21 @@ type SearchResult = {
   detail: string
   href: string
 }
+type AdminNotification = Pick<
+  Database['public']['Tables']['admin_notifications']['Row'],
+  'id' | 'kind' | 'title' | 'message' | 'href' | 'is_read' | 'created_at'
+>
 
 function getPageTitle(pathname: string) {
+  if (pathname.startsWith('/admin/settings/store')) return 'Store settings'
+  if (pathname.startsWith('/admin/settings/gst')) return 'Business and GST'
+  if (pathname.startsWith('/admin/invoices')) return 'Invoices'
+  if (pathname.startsWith('/admin/shipping')) return 'Shipping'
+  if (pathname.startsWith('/admin/refunds')) return 'Refunds'
+  if (pathname.startsWith('/admin/reports')) return 'GST reports'
+  if (pathname.startsWith('/admin/coupons')) return 'Coupons'
+  if (pathname.startsWith('/admin/users')) return 'Users'
+  if (pathname.startsWith('/admin/activity')) return 'Activity log'
   if (pathname.startsWith('/admin/orders')) return 'Orders'
   if (pathname.startsWith('/admin/products')) return 'Products'
   if (pathname.startsWith('/admin/customers')) return 'Customers'
@@ -53,16 +67,10 @@ export default function AdminTopBar({
   adminName,
   adminEmail,
   adminAvatarUrl,
-  pendingOrders,
-  newEnquiries,
-  lowStockProducts,
 }: {
   adminName: string
   adminEmail: string
   adminAvatarUrl: string | null
-  pendingOrders: number | null
-  newEnquiries: number | null
-  lowStockProducts: number | null
 }) {
   const pathname = usePathname()
   const [search, setSearch] = useState('')
@@ -74,10 +82,11 @@ export default function AdminTopBar({
   }>({ term: '', results: [], error: '', loading: false })
   const [searchOpen, setSearchOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [notifications, setNotifications] = useState<AdminNotification[]>([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [notificationsError, setNotificationsError] = useState('')
+  const [notificationsLoading, setNotificationsLoading] = useState(true)
   const [profileOpen, setProfileOpen] = useState(false)
-  const alertValues = [pendingOrders, newEnquiries, lowStockProducts]
-  const alertsUnavailable = alertValues.some((value) => value === null)
-  const alertCount = alertValues.reduce<number>((total, value) => total + (value ?? 0), 0)
   const searchTerm = search.trim()
   const activeSearchState = searchState.term === searchTerm ? searchState : null
   const results = activeSearchState?.results ?? []
@@ -115,6 +124,68 @@ export default function AdminTopBar({
       controller.abort()
     }
   }, [search])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const loadNotifications = async () => {
+      try {
+        const response = await fetch('/api/admin/notifications', { cache: 'no-store', signal: controller.signal })
+        const result = await response.json() as { notifications?: AdminNotification[]; unread_count?: number; error?: string }
+        if (!response.ok || !result.notifications || typeof result.unread_count !== 'number') {
+          throw new Error(result.error || 'Could not load notifications.')
+        }
+        setNotifications(result.notifications)
+        setUnreadCount(result.unread_count)
+        setNotificationsError('')
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setNotificationsError(error instanceof Error ? error.message : 'Could not load notifications.')
+        }
+      } finally {
+        if (!controller.signal.aborted) setNotificationsLoading(false)
+      }
+    }
+    void loadNotifications()
+    const interval = window.setInterval(() => void loadNotifications(), 60_000)
+    return () => {
+      controller.abort()
+      window.clearInterval(interval)
+    }
+  }, [])
+
+  async function markNotificationRead(notification: AdminNotification) {
+    if (notification.is_read) return
+    try {
+      const response = await fetch('/api/admin/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: notification.id }),
+      })
+      const result = await response.json() as { error?: string }
+      if (!response.ok) throw new Error(result.error || 'Could not mark notification as read.')
+      setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, is_read: true } : item))
+      setUnreadCount((current) => Math.max(0, current - 1))
+    } catch (error) {
+      setNotificationsError(error instanceof Error ? error.message : 'Could not mark notification as read.')
+    }
+  }
+
+  async function markAllNotificationsRead() {
+    try {
+      const response = await fetch('/api/admin/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mark_all_read: true }),
+      })
+      const result = await response.json() as { error?: string }
+      if (!response.ok) throw new Error(result.error || 'Could not mark notifications as read.')
+      setNotifications((current) => current.map((item) => ({ ...item, is_read: true })))
+      setUnreadCount(0)
+      setNotificationsError('')
+    } catch (error) {
+      setNotificationsError(error instanceof Error ? error.message : 'Could not mark notifications as read.')
+    }
+  }
 
   return (
     <header className="sticky top-14 z-30 border-b border-[#E4EAE5] bg-white/95 backdrop-blur lg:top-0">
@@ -191,25 +262,44 @@ export default function AdminTopBar({
                 setProfileOpen(false)
               }}
               aria-expanded={notificationsOpen}
-              aria-label={alertsUnavailable ? 'Some current store alerts could not be loaded' : `Current store alerts: ${alertCount}`}
+              aria-label={`Notifications: ${unreadCount} unread`}
               className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-[#DDE5DE] text-slate-600 transition hover:bg-[#F3F7F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B52]"
             >
               <Bell aria-hidden="true" size={18} />
-              {alertCount > 0 && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white" />}
+              {unreadCount > 0 && <span className="absolute -right-1 -top-1 min-w-5 rounded-full bg-rose-600 px-1 text-center text-[10px] font-semibold leading-5 text-white ring-2 ring-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
             </button>
             {notificationsOpen && (
-              <div className="absolute right-0 top-full z-50 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-[#DDE5DE] bg-white p-4 shadow-xl">
+              <div className="absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-[#DDE5DE] bg-white p-4 shadow-xl">
                 <div className="mb-3 flex items-center justify-between">
-                  <h2 className="font-semibold text-[#183628]">Current store alerts</h2>
-                  <span className="rounded-full bg-[#EEF5F0] px-2 py-0.5 text-xs font-medium text-[#1F4D3A]">{alertsUnavailable ? '!' : alertCount}</span>
+                  <h2 className="font-semibold text-[#183628]">Notifications</h2>
+                  {unreadCount > 0 && <button type="button" onClick={() => void markAllNotificationsRead()} className="text-xs font-medium text-[#1F4D3A] underline-offset-2 hover:underline">Mark all read</button>}
                 </div>
-                <p className="mb-3 text-xs leading-5 text-slate-500">Live counts from your current store data; alerts are not stored as read/unread notifications.</p>
-                {alertsUnavailable && <p role="alert" className="mb-2 rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-900">Some alert totals could not be loaded.</p>}
-                <ul className="space-y-1 text-sm">
-                  <li><Link href="/admin/orders?status=pending" onClick={() => setNotificationsOpen(false)} className="flex justify-between rounded-md px-2 py-2 text-slate-700 hover:bg-[#F3F7F4]"><span>Pending orders</span><span className="font-medium tabular-nums">{pendingOrders ?? '—'}</span></Link></li>
-                  <li><Link href="/admin/enquiries" onClick={() => setNotificationsOpen(false)} className="flex justify-between rounded-md px-2 py-2 text-slate-700 hover:bg-[#F3F7F4]"><span>New B2B enquiries</span><span className="font-medium tabular-nums">{newEnquiries ?? '—'}</span></Link></li>
-                  <li><Link href="/admin/products" onClick={() => setNotificationsOpen(false)} className="flex justify-between rounded-md px-2 py-2 text-slate-700 hover:bg-[#F3F7F4]"><span>Low-stock products</span><span className="font-medium tabular-nums">{lowStockProducts ?? '—'}</span></Link></li>
-                </ul>
+                {notificationsError && <p role="alert" className="mb-2 rounded-md bg-red-50 px-2 py-1.5 text-xs text-red-800">{notificationsError}</p>}
+                {notificationsLoading ? <p className="py-4 text-sm text-slate-500">Loading notifications…</p> : notifications.length ? (
+                  <ul className="max-h-80 space-y-1 overflow-y-auto">
+                    {notifications.map((notification) => (
+                      <li key={notification.id}>
+                        <Link
+                          href={notification.href?.startsWith('/admin') ? notification.href : '/admin'}
+                          onClick={() => {
+                            void markNotificationRead(notification)
+                            setNotificationsOpen(false)
+                          }}
+                          className={`block rounded-lg px-3 py-2.5 text-sm transition hover:bg-[#F3F7F4] ${notification.is_read ? 'text-slate-600' : 'bg-[#F3F7F4] text-[#183628]'}`}
+                        >
+                          <span className="flex items-start gap-2">
+                            {!notification.is_read && <span aria-label="Unread" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#2F6B52]" />}
+                            <span className="min-w-0">
+                              <span className="block font-semibold">{notification.title}</span>
+                              <span className="mt-0.5 block text-xs leading-5">{notification.message}</span>
+                              <span className="mt-1 block text-[10px] text-slate-500">{new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }).format(new Date(notification.created_at))}</span>
+                            </span>
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="py-4 text-sm text-slate-500">No notifications yet.</p>}
               </div>
             )}
           </div>

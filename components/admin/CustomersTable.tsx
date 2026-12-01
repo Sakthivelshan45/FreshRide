@@ -18,6 +18,8 @@ export type CustomerRow = {
   orders: number
   total_spent: number
   is_admin: boolean
+  gstin: string | null
+  customer_tags: string[]
   created_at: string
 }
 
@@ -399,6 +401,7 @@ export default function CustomersTable({
                             <span className="block min-w-0">
                               <span className="block truncate font-medium text-navy-dark">{customer.full_name || 'Unnamed customer'}</span>
                               <span className="block truncate text-xs text-gray-600">{customer.email || '—'}</span>
+                              <span className="mt-1 flex flex-wrap gap-1">{customer.customer_tags.map((tag) => <span key={tag} className="rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-medium text-green-800">{tag}</span>)}</span>
                             </span>
                           </button>
                         </td>
@@ -441,6 +444,7 @@ export default function CustomersTable({
                       <span className="block min-w-0 flex-1">
                         <span className="block truncate font-medium text-navy-dark">{customer.full_name || 'Unnamed customer'}</span>
                         <span className="block truncate text-xs text-gray-600">{customer.email || '—'}</span>
+                        <span className="mt-1 flex flex-wrap gap-1">{customer.customer_tags.map((tag) => <span key={tag} className="rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-medium text-green-800">{tag}</span>)}</span>
                       </span>
                       <RoleBadge isAdmin={customer.is_admin} />
                     </button>
