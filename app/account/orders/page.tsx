@@ -1,10 +1,13 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { formatPrice } from '@/lib/utils/helpers'
 import { ShoppingBag, Package } from 'lucide-react'
 import type { Database } from '@/types/database'
 import CancelOrderButton from '@/components/account/CancelOrderButton'
+import OrderRefundRequest from '@/components/account/OrderRefundRequest'
+import { isWithinReturnWindow } from '@/lib/refunds/eligibility'
 
 export const metadata: Metadata = { title: 'My Orders | Butterfly Fresh Ride' }
 
@@ -12,8 +15,15 @@ type AccountOrder = Database['public']['Tables']['orders']['Row'] & {
   order_items: Database['public']['Tables']['order_items']['Row'][]
 }
 
+type AccountRefund = Pick<
+  Database['public']['Tables']['refunds']['Row'],
+  'id' | 'order_id' | 'amount_paise' | 'reason' | 'status' | 'created_at'
+>
+
 export default async function MyOrdersPage() {
   let orders: AccountOrder[] = []
+  let refunds: AccountRefund[] = []
+  let refundLoadError = false
 
   try {
     const supabase = await createClient()
@@ -24,10 +34,27 @@ export default async function MyOrdersPage() {
         .select('*, order_items(*)')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
-      if (data) orders = data
+      if (data) {
+        orders = data
+        if (orders.length > 0) {
+          const supabaseAdmin = createAdminClient()
+          const { data: refundRows, error: refundError } = await supabaseAdmin
+            .from('refunds')
+            .select('id, order_id, amount_paise, reason, status, created_at')
+            .in('order_id', orders.map((order) => order.id))
+            .order('created_at', { ascending: false })
+          if (refundError) {
+            console.error('Customer order refund history load failed:', refundError)
+            refundLoadError = true
+          } else {
+            refunds = refundRows ?? []
+          }
+        }
+      }
     }
-  } catch {
-    // Supabase not configured
+  } catch (error) {
+    console.error('My Orders load failed:', error)
+    if (orders.length > 0) refundLoadError = true
   }
 
   const statusColors: Record<string, string> = {
@@ -70,6 +97,11 @@ export default async function MyOrdersPage() {
           </div>
         ) : (
           <div className="space-y-4">
+            {refundLoadError && (
+              <p role="alert" className="border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                Refund request status could not be loaded. Refresh the page or contact support.
+              </p>
+            )}
             {orders.map((order) => (
               <div key={order.id} className="bg-white border border-silver p-6">
                 <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
@@ -99,9 +131,28 @@ export default async function MyOrdersPage() {
                   <CancelOrderButton
                     orderId={order.id}
                     orderNumber={order.order_number}
+                    paymentMethod={order.payment_method}
                     canCancel={
                       ['pending', 'confirmed', 'processing'].includes(order.fulfillment_status) &&
                       (order.payment_method === 'cod' || order.status === 'paid')
+                    }
+                  />
+                  <OrderRefundRequest
+                    orderId={order.id}
+                    orderNumber={order.order_number}
+                    refunds={refunds.filter((refund) => refund.order_id === order.id)}
+                    canRequest={
+                      order.fulfillment_status === 'delivered' &&
+                      isWithinReturnWindow(order.delivered_at)
+                    }
+                    windowExpired={
+                      order.fulfillment_status === 'delivered' &&
+                      order.delivered_at !== null &&
+                      !isWithinReturnWindow(order.delivered_at)
+                    }
+                    deliveryDateUnavailable={
+                      order.fulfillment_status === 'delivered' &&
+                      order.delivered_at === null
                     }
                   />
                 </div>

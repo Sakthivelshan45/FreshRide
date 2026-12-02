@@ -15,7 +15,7 @@ export default async function AdminUsersPage() {
     <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
       <header>
         <h1 className="text-2xl font-semibold tracking-tight text-[#183628] sm:text-3xl">Administrator users</h1>
-        <p className="mt-1 text-sm text-slate-600">Manage roles for existing administrator accounts. Staff cannot access GST settings, invoices or reports.</p>
+        <p className="mt-1 text-sm text-slate-600">Manage administrator access and promote existing FreshRide users. Staff cannot access GST settings, invoices or reports.</p>
       </header>
       <AdminUsers currentUserId={access.userId} />
     </div>

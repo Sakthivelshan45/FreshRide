@@ -205,6 +205,7 @@ export interface Database {
           tracking_url: string | null
           shipped_at: string | null
           estimated_delivery_at: string | null
+          delivered_at: string | null
           razorpay_order_id: string | null
           razorpay_payment_id: string | null
           amount: number
@@ -235,6 +236,7 @@ export interface Database {
           tracking_url?: string | null
           shipped_at?: string | null
           estimated_delivery_at?: string | null
+          delivered_at?: string | null
           razorpay_order_id?: string | null
           razorpay_payment_id?: string | null
           amount: number
@@ -474,14 +476,19 @@ export interface Database {
           amount_paise: number
           reason: string
           status: 'requested' | 'approved' | 'refunded' | 'rejected'
+          refund_type: 'refund' | 'cancellation'
           requested_by: string | null
           approved_by: string | null
+          rejected_by: string | null
           processed_at: string | null
           credit_note_id: string | null
+          payment_reference: string | null
           created_at: string
           updated_at: string
         }
-        Insert: Omit<Database['public']['Tables']['refunds']['Row'], 'id' | 'created_at' | 'updated_at'>
+        Insert: Omit<Database['public']['Tables']['refunds']['Row'], 'id' | 'created_at' | 'updated_at' | 'payment_reference'> & {
+          payment_reference?: string | null
+        }
         Update: Partial<Database['public']['Tables']['refunds']['Insert']> & { updated_at?: string }
         Relationships: []
       }
@@ -572,7 +579,7 @@ export interface Database {
         Row: {
           id: number
           recipient_id: string
-          kind: 'new_order' | 'new_enquiry' | 'low_stock' | 'failed_payment'
+          kind: 'new_order' | 'new_enquiry' | 'low_stock' | 'failed_payment' | 'refund_request'
           title: string
           message: string
           href: string | null
@@ -677,6 +684,16 @@ export interface Database {
           affected_admin_email: string | null
         }[]
       }
+      grant_admin_access: {
+        Args: { p_actor_id: string; p_target_id: string; p_new_role: string }
+        Returns: {
+          outcome: string
+          updated_admin_role: string | null
+          updated_is_active: boolean | null
+          affected_admin_name: string | null
+          affected_admin_email: string | null
+        }[]
+      }
       issue_gst_invoice: {
         Args: { p_order_id: string; p_issue_date: string; p_prefix: string; p_data: Json; p_created_by: string }
         Returns: { invoice_id: string; invoice_number: string }[]
@@ -685,8 +702,31 @@ export interface Database {
         Args: { p_refund_id: string; p_issue_date: string; p_prefix: string; p_data: Json; p_created_by: string }
         Returns: { issued_credit_note_id: string; credit_note_number: string }[]
       }
+      issue_gst_credit_note_after_manual_refund: {
+        Args: {
+          p_refund_id: string
+          p_issue_date: string
+          p_prefix: string
+          p_data: Json
+          p_created_by: string
+          p_payment_reference: string
+        }
+        Returns: { issued_credit_note_id: string; credit_note_number: string }[]
+      }
       request_order_refund: {
         Args: { p_order_id: string; p_amount_paise: number; p_reason: string; p_requested_by: string }
+        Returns: string
+      }
+      request_customer_order_refund: {
+        Args: { p_order_id: string; p_customer_id: string; p_reason: string }
+        Returns: string
+      }
+      cancel_order_and_request_refund: {
+        Args: { p_order_id: string; p_customer_id: string }
+        Returns: { refund_id: string | null }[]
+      }
+      complete_refund_without_credit_note: {
+        Args: { p_refund_id: string; p_payment_reference: string; p_created_by: string }
         Returns: string
       }
     }

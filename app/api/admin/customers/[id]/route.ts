@@ -38,7 +38,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
   const { data: profile, error: customerError } = await supabaseAdmin
     .from('profiles')
-    .select('id, full_name, phone, avatar_path, is_admin, gstin, customer_tags, created_at')
+    .select('id, full_name, phone, avatar_path, is_admin, is_active, gstin, customer_tags, created_at')
     .eq('id', customerId)
     .maybeSingle()
 
@@ -190,6 +190,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
       phone: profile.phone,
       avatar_url: avatarUrl,
       is_admin: profile.is_admin,
+      is_active: profile.is_active,
       gstin: profile.gstin,
       customer_tags: profile.customer_tags ?? (profile.gstin ? ['B2B'] : ['B2C']),
       created_at: profile.created_at,

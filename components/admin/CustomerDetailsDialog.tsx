@@ -13,6 +13,7 @@ type CustomerDetails = {
     phone: string | null
     avatar_url: string | null
     is_admin: boolean
+    is_active: boolean
     gstin: string | null
     customer_tags: string[]
     created_at: string
@@ -264,10 +265,20 @@ export default function CustomerDetailsDialog({
                     </div>
                   </div>
                   <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-                    customer.is_admin ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'
+                    !customer.is_admin
+                      ? 'bg-green-100 text-green-800'
+                      : customer.is_active
+                        ? 'bg-red-100 text-red-800'
+                        : 'bg-slate-100 text-slate-700'
                   }`}>
-                    <span className={`h-1.5 w-1.5 rounded-full ${customer.is_admin ? 'bg-red-600' : 'bg-green-primary'}`} />
-                    {customer.is_admin ? 'Admin' : 'Customer'}
+                    <span className={`h-1.5 w-1.5 rounded-full ${
+                      !customer.is_admin
+                        ? 'bg-green-primary'
+                        : customer.is_active
+                          ? 'bg-red-600'
+                          : 'bg-slate-500'
+                    }`} />
+                    {!customer.is_admin ? 'Customer' : customer.is_active ? 'Admin' : 'Deactivated admin'}
                   </span>
                 </div>
                 <dl className="mt-5 grid gap-4 border-t border-[#E8EEF0] pt-4 sm:grid-cols-2">

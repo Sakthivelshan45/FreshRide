@@ -70,25 +70,56 @@ export default function AdminSidebar({
   role,
   pendingOrders,
   newEnquiries,
+  pendingRefunds: initialPendingRefunds,
 }: {
   role: AdminRole
   pendingOrders: number
   newEnquiries: number
+  pendingRefunds: number
 }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  const [pendingRefunds, setPendingRefunds] = useState(initialPendingRefunds)
 
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : ''
     return () => { document.body.style.overflow = '' }
   }, [open])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    const refreshPendingRefunds = async () => {
+      try {
+        const response = await fetch('/api/admin/refunds/count', {
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+        const result = await response.json() as { pending_count?: number; error?: string }
+        if (!response.ok || typeof result.pending_count !== 'number') {
+          throw new Error(result.error || 'Could not refresh pending refund count.')
+        }
+        setPendingRefunds(result.pending_count)
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error('Admin sidebar refund count refresh failed:', error)
+        }
+      }
+    }
+
+    void refreshPendingRefunds()
+    const interval = window.setInterval(() => void refreshPendingRefunds(), 30_000)
+    return () => {
+      controller.abort()
+      window.clearInterval(interval)
+    }
+  }, [])
+
   return (
     <>
       <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-white/10 bg-[#1F4D3A] px-4 lg:hidden">
         <Link href="/admin" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
           <span className="relative h-8 w-8 shrink-0">
-            <Image src="/images/loogo.png" alt="" fill sizes="32px" className="object-contain" />
+            <Image src="/images/logo1.png" alt="" fill sizes="32px" className="object-contain" />
           </span>
           <span>
             <span className="block text-xs font-bold tracking-widest text-white">BUTTERFLY</span>
@@ -124,7 +155,7 @@ export default function AdminSidebar({
       >
         <div className="flex h-[72px] items-center gap-3 border-b border-white/10 px-5">
           <span className="relative h-9 w-9 shrink-0">
-            <Image src="/images/loogo.png" alt="" fill sizes="36px" className="object-contain" />
+            <Image src="/images/logo1.png" alt="" fill sizes="36px" className="object-contain" />
           </span>
           <span>
             <span className="block text-xs font-bold tracking-widest">BUTTERFLY</span>
@@ -152,7 +183,13 @@ export default function AdminSidebar({
               <ul className="space-y-1">
                 {items.map(({ href, icon: Icon, label }) => {
                   const active = pathname === href || (href !== '/admin' && pathname.startsWith(href))
-                  const count = href === '/admin/orders' ? pendingOrders : href === '/admin/enquiries' ? newEnquiries : 0
+                  const count = href === '/admin/orders'
+                    ? pendingOrders
+                    : href === '/admin/enquiries'
+                      ? newEnquiries
+                      : href === '/admin/refunds'
+                        ? pendingRefunds
+                        : 0
                   return (
                     <li key={href}>
                       <Link

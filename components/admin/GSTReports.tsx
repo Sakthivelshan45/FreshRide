@@ -99,7 +99,7 @@ export default function GSTReports() {
         <div className="space-y-3 rounded-xl border border-[#E2E9E4] bg-white p-4" aria-label="Loading GST report">
           {Array.from({ length: 5 }, (_, index) => <Skeleton key={index} className="h-10 w-full" />)}
         </div>
-      ) : !report ? (
+      ) : error ? null : !report ? (
         <EmptyState title="GST report unavailable" description="The report could not be loaded. Try again after checking your connection." />
       ) : report.rates.length === 0 ? (
         <EmptyState title="No tax documents for this month" description="Issued invoices and credit notes for the selected month will appear here." />

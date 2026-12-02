@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { checkAdminAccess } from '@/lib/admin/authorization'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { normalizeWhatsAppNumber } from '@/lib/store/whatsapp'
 import type { Json } from '@/types/database'
 import { z } from 'zod'
 
@@ -56,8 +57,10 @@ export async function PUT(request: Request) {
   }
   const parsed = settingsSchema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid store settings.' }, { status: 400 })
-  if (parsed.data.whatsapp_number && !/^\+?[0-9\s()-]{7,30}$/.test(parsed.data.whatsapp_number)) {
-    return NextResponse.json({ error: 'WhatsApp number must contain 7 to 30 digits and standard phone punctuation.' }, { status: 400 })
+  if (parsed.data.whatsapp_number && !normalizeWhatsAppNumber(parsed.data.whatsapp_number)) {
+    return NextResponse.json({
+      error: 'Enter a 10-digit Indian number or an international number with its country code.',
+    }, { status: 400 })
   }
 
   const supabaseAdmin = createAdminClient()
@@ -87,7 +90,12 @@ export async function PUT(request: Request) {
     action: 'updated',
     entity_type: 'business_settings',
     entity_id: 'store',
-    details: { store_name: data.store_name, shipping_rates: data.shipping_rates },
+    details: {
+      store_name: data.store_name,
+      notification_email: data.notification_email,
+      whatsapp_number: data.whatsapp_number,
+      shipping_rates: data.shipping_rates,
+    },
   })
   if (activityError) {
     console.error('Store settings activity log insert failed:', activityError)

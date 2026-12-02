@@ -44,6 +44,12 @@ export default function AdminUsers({ currentUserId }: { currentUserId: string })
   const [saving, setSaving] = useState(false)
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null)
   const [password, setPassword] = useState('')
+  const [grantEmail, setGrantEmail] = useState('')
+  const [grantRole, setGrantRole] = useState<AdminRole>('owner')
+  const [grantPassword, setGrantPassword] = useState('')
+  const [granting, setGranting] = useState(false)
+  const [grantError, setGrantError] = useState('')
+  const [grantMessage, setGrantMessage] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -113,6 +119,35 @@ export default function AdminUsers({ currentUserId }: { currentUserId: string })
     }
   }
 
+  async function grantAccess(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setGranting(true)
+    setGrantError('')
+    setGrantMessage('')
+    try {
+      const response = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: grantEmail, role: grantRole, password: grantPassword }),
+      })
+      const result = await response.json() as { user?: AdminUser; error?: string }
+      if (!response.ok || !result.user) {
+        throw new Error(result.error || 'Could not grant administrator access.')
+      }
+      const grantedUser = result.user
+      setUsers((current) => [...current.filter((user) => user.id !== grantedUser.id), grantedUser]
+        .sort((left, right) => left.created_at.localeCompare(right.created_at)))
+      setGrantEmail('')
+      setGrantPassword('')
+      setGrantRole('owner')
+      setGrantMessage(`${administratorName(grantedUser)} now has ${grantedUser.admin_role === 'owner' ? 'Owner' : 'Staff'} access.`)
+    } catch (grantFailure) {
+      setGrantError(grantFailure instanceof Error ? grantFailure.message : 'Could not grant administrator access.')
+    } finally {
+      setGranting(false)
+    }
+  }
+
   const affectedName = pendingChange ? administratorName(pendingChange.user) : ''
   const isPromotion = Boolean(
     pendingChange &&
@@ -128,9 +163,59 @@ export default function AdminUsers({ currentUserId }: { currentUserId: string })
         <Link href="/account/reset-password" className="font-semibold text-[#1F4D3A] underline underline-offset-2">
           Forgot password page
         </Link>
-        . Admin invitations and account creation are not available in this app.
+        . You can grant access only to someone who already has a FreshRide account; invitations and account creation are not available here. Owner access includes full access to GST settings, invoices, and reports.
       </p>
       {error && !pendingChange && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      <section className="rounded-xl border border-[#E2E9E4] bg-white p-4 sm:p-5">
+        <h2 className="text-base font-semibold text-[#183628]">Grant access to an existing user</h2>
+        <p className="mt-1 text-sm leading-6 text-slate-600">Enter the email address on their FreshRide account and confirm with your password.</p>
+        <form onSubmit={(event) => void grantAccess(event)} className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+          <label className="block min-w-0 text-sm font-medium text-slate-700">
+            User email
+            <input
+              type="email"
+              autoComplete="email"
+              required
+              value={grantEmail}
+              onChange={(event) => setGrantEmail(event.target.value)}
+              className="mt-1.5 block min-h-11 w-full min-w-0 rounded-lg border border-[#DDE5DE] px-3 text-sm outline-none focus:border-[#2F6B52] focus:ring-2 focus:ring-[#2F6B52]/15"
+            />
+          </label>
+          <label className="block min-w-0 text-sm font-medium text-slate-700">
+            Administrator role
+            <select
+              value={grantRole}
+              onChange={(event) => setGrantRole(event.target.value as AdminRole)}
+              className="mt-1.5 block min-h-11 w-full min-w-0 rounded-lg border border-[#DDE5DE] bg-white px-3 text-sm capitalize outline-none focus:border-[#2F6B52] focus:ring-2 focus:ring-[#2F6B52]/15"
+            >
+              <option value="owner">Owner</option>
+              <option value="staff">Staff</option>
+            </select>
+          </label>
+          <label className="block min-w-0 text-sm font-medium text-slate-700 md:col-span-2">
+            Your password
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={grantPassword}
+              onChange={(event) => setGrantPassword(event.target.value)}
+              className="mt-1.5 block min-h-11 w-full min-w-0 rounded-lg border border-[#DDE5DE] px-3 text-sm outline-none focus:border-[#2F6B52] focus:ring-2 focus:ring-[#2F6B52]/15 md:max-w-md"
+            />
+          </label>
+          {grantError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 md:col-span-2">{grantError}</p>}
+          {grantMessage && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 md:col-span-2">{grantMessage}</p>}
+          <div className="md:col-span-2">
+            <button
+              type="submit"
+              disabled={granting || !grantEmail.trim() || !grantPassword}
+              className="min-h-11 w-full rounded-lg bg-[#1F4D3A] px-4 text-sm font-semibold text-white hover:bg-[#173c2c] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            >
+              {granting ? 'Granting access…' : `Grant ${grantRole === 'owner' ? 'Owner' : 'Staff'} access`}
+            </button>
+          </div>
+        </form>
+      </section>
 
       {loading ? (
         <div className="space-y-3 rounded-xl border border-[#E2E9E4] bg-white p-4" aria-label="Loading administrator users">

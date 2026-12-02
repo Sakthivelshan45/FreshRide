@@ -16,6 +16,12 @@ const changeSchema = z.object({
   { message: 'Choose one administrator role or status change.' }
 )
 
+const grantSchema = z.object({
+  email: z.string().trim().email().max(254).transform((email) => email.toLowerCase()),
+  role: z.enum(['owner', 'staff']).default('owner'),
+  password: z.string().min(1).max(256),
+}).strict()
+
 export async function GET() {
   const access = await checkAdminAccess('owner')
   if (!access.authorized) {
@@ -53,6 +59,140 @@ export async function GET() {
       last_active_at: authUsers.get(profile.id)?.lastActiveAt ?? null,
       admin_role: profile.admin_role ?? 'owner',
     })),
+  })
+}
+
+export async function POST(request: Request) {
+  const access = await checkAdminAccess('owner')
+  if (!access.authorized) {
+    return NextResponse.json({ error: access.message }, { status: access.status })
+  }
+
+  let body: unknown
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json({ error: 'Request body must be valid JSON.' }, { status: 400 })
+  }
+  const parsed = grantSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? 'Invalid administrator grant.' }, { status: 422 })
+  }
+
+  if (!access.email) {
+    return NextResponse.json({ error: 'Could not verify your administrator email address.' }, { status: 422 })
+  }
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  if (!supabaseUrl || !anonKey) {
+    console.error('Administrator password verification is missing Supabase configuration.')
+    return NextResponse.json({ error: 'Could not verify your password.' }, { status: 500 })
+  }
+  const passwordClient = createSupabaseClient<Database>(supabaseUrl, anonKey, {
+    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+  })
+  const { data: verified, error: passwordError } = await passwordClient.auth.signInWithPassword({
+    email: access.email,
+    password: parsed.data.password,
+  })
+  if (passwordError || verified.user?.id !== access.userId) {
+    return NextResponse.json({ error: 'Password could not be verified. Please try again.' }, { status: 422 })
+  }
+
+  const supabaseAdmin = createAdminClient()
+  const { data: actor, error: actorError } = await supabaseAdmin
+    .from('profiles')
+    .select('is_admin, is_active, admin_role')
+    .eq('id', access.userId)
+    .maybeSingle()
+  if (actorError) {
+    console.error('Administrator actor verification failed:', actorError)
+    return NextResponse.json({ error: 'Could not verify Owner access.' }, { status: 500 })
+  }
+  if (!actor?.is_admin || !actor.is_active || (actor.admin_role ?? 'owner') !== 'owner') {
+    return NextResponse.json({
+      error: 'Your signed-in account is not an active Owner. Refresh the page or sign in with an Owner account.',
+    }, { status: 403 })
+  }
+
+  let targetUserId: string | null = null
+  let targetEmail = parsed.data.email
+  let targetLastActiveAt: string | null = null
+  for (let page = 1; ; page += 1) {
+    const { data, error: usersError } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 })
+    if (usersError) {
+      console.error('Existing user lookup failed:', usersError)
+      return NextResponse.json({ error: 'Could not search registered users.' }, { status: 500 })
+    }
+    const match = data.users.find((user) => user.email?.trim().toLowerCase() === parsed.data.email)
+    if (match) {
+      targetUserId = match.id
+      targetEmail = match.email ?? parsed.data.email
+      targetLastActiveAt = match.last_sign_in_at ?? null
+      break
+    }
+    if (data.users.length < 1000) break
+  }
+  if (!targetUserId) {
+    return NextResponse.json({ error: 'No registered account was found with that email address.' }, { status: 404 })
+  }
+
+  const { data: targetProfile, error: profileError } = await supabaseAdmin
+    .from('profiles')
+    .select('id, full_name, created_at')
+    .eq('id', targetUserId)
+    .maybeSingle()
+  if (profileError) {
+    console.error('Existing user profile lookup failed:', profileError)
+    return NextResponse.json({ error: 'Could not load the registered user profile.' }, { status: 500 })
+  }
+  if (!targetProfile) {
+    return NextResponse.json({ error: 'This account does not have a FreshRide profile yet.' }, { status: 409 })
+  }
+  if (targetProfile.id === access.userId) {
+    return NextResponse.json({ error: 'You cannot grant administrator access to your own account.' }, { status: 409 })
+  }
+
+  const { data: results, error: grantError } = await supabaseAdmin.rpc('grant_admin_access', {
+    p_actor_id: access.userId,
+    p_target_id: targetProfile.id,
+    p_new_role: parsed.data.role,
+  })
+  if (grantError) {
+    console.error('Administrator access grant failed:', grantError)
+    return NextResponse.json({ error: 'Could not grant administrator access.' }, { status: 500 })
+  }
+
+  const result = results[0]
+  if (!result) {
+    console.error('Administrator access grant returned no result.')
+    return NextResponse.json({ error: 'Could not confirm the administrator access grant.' }, { status: 500 })
+  }
+  const outcomeErrors: Record<string, { status: number; message: string }> = {
+    forbidden: { status: 403, message: 'Owner access changed while processing. Refresh the page and try again.' },
+    self_grant: { status: 409, message: 'You cannot grant administrator access to your own account.' },
+    not_found: { status: 404, message: 'Registered user profile not found.' },
+    already_admin: { status: 409, message: 'This user is already an administrator.' },
+    invalid_role: { status: 422, message: 'Choose a valid administrator role.' },
+  }
+  const outcomeError = outcomeErrors[result.outcome]
+  if (outcomeError) return NextResponse.json({ error: outcomeError.message }, { status: outcomeError.status })
+  if (result.outcome !== 'granted' || !result.updated_admin_role || result.updated_is_active !== true) {
+    console.error('Administrator access grant returned an unknown result:', result.outcome)
+    return NextResponse.json({ error: 'Could not confirm the administrator access grant.' }, { status: 500 })
+  }
+
+  return NextResponse.json({
+    success: true,
+    user: {
+      id: targetProfile.id,
+      full_name: targetProfile.full_name,
+      email: targetEmail,
+      admin_role: result.updated_admin_role,
+      is_active: result.updated_is_active,
+      created_at: targetProfile.created_at,
+      last_active_at: targetLastActiveAt,
+    },
   })
 }
 

@@ -90,11 +90,13 @@ export default function StoreSettingsForm() {
         <label className="text-sm font-medium text-[#183628] sm:col-span-2">Store name
           <input className={inputClass} value={settings.store_name} onChange={(event) => setSettings({ ...settings, store_name: event.target.value })} maxLength={120} required />
         </label>
-        <label className="text-sm font-medium text-[#183628]">Notification email
+        <label className="text-sm font-medium text-[#183628]">Customer contact email
           <input className={inputClass} type="email" value={settings.notification_email} onChange={(event) => setSettings({ ...settings, notification_email: event.target.value })} maxLength={254} />
+          <span className="mt-1 block text-xs font-normal text-slate-500">Shown in the site footer and Contact Us page.</span>
         </label>
         <label className="text-sm font-medium text-[#183628]">WhatsApp number
           <input className={inputClass} type="tel" value={settings.whatsapp_number} onChange={(event) => setSettings({ ...settings, whatsapp_number: event.target.value })} maxLength={30} placeholder="+91…" />
+          <span className="mt-1 block text-xs font-normal text-slate-500">Used for the WhatsApp links in the site header and footer. A 10-digit Indian number is accepted.</span>
         </label>
         <label className="text-sm font-medium text-[#183628]">Standard shipping fee (INR)
           <input className={inputClass} type="number" min="0" step="0.01" value={fee} onChange={(event) => setFee(event.target.value)} required />

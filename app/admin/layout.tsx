@@ -58,15 +58,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const [
     pendingResult,
     enquiriesResult,
+    refundsResult,
     adminAvatarUrl,
   ] = await Promise.all([
     supabaseAdmin.from('orders').select('id', { count: 'exact', head: true }).eq('fulfillment_status', 'pending'),
     supabaseAdmin.from('business_enquiries').select('id', { count: 'exact', head: true }).eq('status', 'new'),
+    supabaseAdmin.from('refunds').select('id', { count: 'exact', head: true }).eq('status', 'requested'),
     loadAdminAvatarUrl(supabaseAdmin, profile.avatar_path, user.user_metadata),
   ])
 
   if (pendingResult.error) console.error('Admin pending order alert count failed:', pendingResult.error)
   if (enquiriesResult.error) console.error('Admin new enquiry alert count failed:', enquiriesResult.error)
+  if (refundsResult.error) console.error('Admin pending refund alert count failed:', refundsResult.error)
 
   const adminName =
     profile.full_name?.trim() ||
@@ -81,6 +84,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         role={adminRole}
         pendingOrders={pendingResult.count ?? 0}
         newEnquiries={enquiriesResult.count ?? 0}
+        pendingRefunds={refundsResult.count ?? 0}
       />
       <main className="min-h-screen min-w-0 pt-14 lg:ml-60 lg:pt-0">
         <AdminTopBar

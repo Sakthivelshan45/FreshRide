@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { ArrowRight, ArrowUpRight, Building2, Mail, MapPin, Phone } from 'lucide-react'
 import Navbar from '@/components/layout/Navbar'
 import Footer from '@/components/layout/Footer'
+import StoreEmailLink, { StoreEmailAddress } from '@/components/layout/StoreEmailLink'
 import { createClient } from '@/lib/supabase/server'
 import { defaultContactPageContent, parseContactPageContent } from '@/src/config/contact-page'
 
@@ -72,8 +73,8 @@ export default async function ContactPage() {
                   <ArrowUpRight size={18} aria-hidden="true" className="ml-auto shrink-0 text-green-secondary transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
                 </a>
 
-                <a
-                  href={`mailto:${content.email}`}
+                <StoreEmailLink
+                  fallbackEmail={content.email}
                   className="group flex items-center gap-4 rounded-2xl border border-silver p-4 transition-colors hover:border-green-primary hover:bg-light-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-primary"
                 >
                   <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-light-bg text-green-primary transition-colors group-hover:bg-green-primary group-hover:text-white">
@@ -81,10 +82,10 @@ export default async function ContactPage() {
                   </span>
                   <span className="min-w-0">
                     <span className="block text-xs font-semibold uppercase tracking-wide text-green-secondary">{content.emailLabel}</span>
-                    <span className="mt-1 block break-all text-sm font-semibold text-navy-dark sm:text-base">{content.email}</span>
+                    <StoreEmailAddress fallbackEmail={content.email} className="mt-1 block break-all text-sm font-semibold text-navy-dark sm:text-base" />
                   </span>
                   <ArrowUpRight size={18} aria-hidden="true" className="ml-auto shrink-0 text-green-secondary transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-                </a>
+                </StoreEmailLink>
               </div>
             </div>
           </div>

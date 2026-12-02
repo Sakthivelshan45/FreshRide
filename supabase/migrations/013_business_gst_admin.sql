@@ -548,7 +548,7 @@ BEGIN
 
   INSERT INTO public.invoice_sequences (financial_year, document_type, last_number)
   VALUES (financial_year, 'credit_note', 1)
-  ON CONFLICT (financial_year, document_type)
+  ON CONFLICT ON CONSTRAINT invoice_sequences_pkey
   DO UPDATE SET last_number = public.invoice_sequences.last_number + 1
   RETURNING last_number INTO sequence_number;
 

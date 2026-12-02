@@ -18,12 +18,13 @@ export type CustomerRow = {
   orders: number
   total_spent: number
   is_admin: boolean
+  is_active: boolean
   gstin: string | null
   customer_tags: string[]
   created_at: string
 }
 
-type RoleFilter = 'all' | 'admin' | 'customer'
+type RoleFilter = 'all' | 'admin' | 'inactive_admin' | 'customer'
 type SortKey = 'orders' | 'joined' | 'total_spent'
 type SortDirection = 'asc' | 'desc'
 
@@ -68,18 +69,28 @@ function formatJoinedDate(value: string) {
   }
 }
 
-function RoleBadge({ isAdmin }: { isAdmin: boolean }) {
+function RoleBadge({ isAdmin, isActive }: { isAdmin: boolean; isActive: boolean }) {
+  const label = !isAdmin ? 'Customer' : isActive ? 'Admin' : 'Deactivated admin'
+  const badgeColor = !isAdmin
+    ? 'bg-green-100 text-green-800'
+    : isActive
+      ? 'bg-red-100 text-red-800'
+      : 'bg-slate-100 text-slate-700'
+  const dotColor = !isAdmin
+    ? 'bg-green-primary'
+    : isActive
+      ? 'bg-red-600'
+      : 'bg-slate-500'
+
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-        isAdmin ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'
-      }`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${badgeColor}`}
     >
       <span
         aria-hidden="true"
-        className={`h-1.5 w-1.5 rounded-full ${isAdmin ? 'bg-red-600' : 'bg-green-primary'}`}
+        className={`h-1.5 w-1.5 rounded-full ${dotColor}`}
       />
-      {isAdmin ? 'Admin' : 'Customer'}
+      {label}
     </span>
   )
 }
@@ -243,7 +254,10 @@ export default function CustomersTable({
   const searchTerm = search.trim().toLocaleLowerCase('en-IN')
   const filteredCustomers = customerRows.filter((customer) => {
     const matchesRole =
-      role === 'all' || (role === 'admin' ? customer.is_admin : !customer.is_admin)
+      role === 'all' ||
+      (role === 'admin' && customer.is_admin && customer.is_active) ||
+      (role === 'inactive_admin' && customer.is_admin && !customer.is_active) ||
+      (role === 'customer' && !customer.is_admin)
     const matchesSearch =
       !searchTerm ||
       [customer.full_name, customer.email, customer.phone]
@@ -302,6 +316,7 @@ export default function CustomersTable({
         >
           <option value="all">All roles</option>
           <option value="admin">Admin</option>
+          <option value="inactive_admin">Deactivated admin</option>
           <option value="customer">Customer</option>
         </select>
       </div>
@@ -412,7 +427,7 @@ export default function CustomersTable({
                         <td className={`px-6 py-2 text-right align-middle tabular-nums ${customer.total_spent === 0 ? 'text-gray-500' : 'font-medium text-navy-dark'}`}>
                           {formatPrice(customer.total_spent)}
                         </td>
-                        <td className="px-6 py-2 align-middle"><RoleBadge isAdmin={customer.is_admin} /></td>
+                        <td className="px-6 py-2 align-middle"><RoleBadge isAdmin={customer.is_admin} isActive={customer.is_active} /></td>
                         <td className="px-6 py-2 align-middle text-green-secondary">
                           <time dateTime={customer.created_at} title={joined.title}>{joined.label}</time>
                         </td>
@@ -446,7 +461,7 @@ export default function CustomersTable({
                         <span className="block truncate text-xs text-gray-600">{customer.email || '—'}</span>
                         <span className="mt-1 flex flex-wrap gap-1">{customer.customer_tags.map((tag) => <span key={tag} className="rounded-full bg-green-50 px-1.5 py-0.5 text-[10px] font-medium text-green-800">{tag}</span>)}</span>
                       </span>
-                      <RoleBadge isAdmin={customer.is_admin} />
+                      <RoleBadge isAdmin={customer.is_admin} isActive={customer.is_active} />
                     </button>
                     <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                       <div>

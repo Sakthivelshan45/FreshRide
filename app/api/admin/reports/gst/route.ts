@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { checkAdminAccess } from '@/lib/admin/authorization'
+import { addGstTotals, type GstTotals } from '@/lib/gst/report-totals'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { Database, Json } from '@/types/database'
 
@@ -10,19 +11,10 @@ type InvoiceLine = Pick<Database['public']['Tables']['invoice_lines']['Row'],
 type CreditNoteLine = Pick<Database['public']['Tables']['credit_note_lines']['Row'],
   'credit_note_id' | 'hsn_code' | 'gst_rate_bps' | 'taxable_value_paise' | 'cgst_paise' | 'sgst_paise' | 'igst_paise' | 'total_paise'>
 
-type Totals = {
-  taxable_value_paise: number
-  cgst_paise: number
-  sgst_paise: number
-  igst_paise: number
-  total_tax_paise: number
-  total_paise: number
-}
+type RateSummary = GstTotals & { rate_bps: number }
+type HsnSummary = GstTotals & { hsn_code: string; rate_bps: number }
 
-type RateSummary = Totals & { rate_bps: number }
-type HsnSummary = Totals & { hsn_code: string; rate_bps: number }
-
-const emptyTotals = (): Totals => ({
+const emptyTotals = (): GstTotals => ({
   taxable_value_paise: 0,
   cgst_paise: 0,
   sgst_paise: 0,
@@ -37,24 +29,6 @@ function jsonText(value: Json, key: string) {
   return typeof field === 'string' ? field.trim() : ''
 }
 
-function add(target: Totals, line: {
-  taxable_value_paise: number
-  cgst_paise: number
-  sgst_paise: number
-  igst_paise: number
-  total_paise: number
-}, sign: 1 | -1) {
-  target.taxable_value_paise += sign * line.taxable_value_paise
-  target.cgst_paise += sign * line.cgst_paise
-  target.sgst_paise += sign * line.sgst_paise
-  target.igst_paise += sign * line.igst_paise
-  target.total_tax_paise += sign * (line.cgst_paise + line.sgst_paise + line.igst_paise)
-  target.total_paise += sign * line.total_paise
-  if (Object.values(target).some((amount) => !Number.isSafeInteger(amount))) {
-    throw new RangeError('GST report totals exceed the supported safe integer range.')
-  }
-}
-
 function rupees(paise: number) {
   const sign = paise < 0 ? '-' : ''
   const absolute = Math.abs(paise)
@@ -66,7 +40,7 @@ function csvCell(value: string | number) {
   return `"${text.replace(/"/g, '""')}"`
 }
 
-function toCsv(month: string, rates: RateSummary[], hsns: HsnSummary[], b2b: Totals, b2c: Totals, invoiceCounts: { b2b: number; b2c: number }, creditNoteCounts: { b2b: number; b2c: number }) {
+function toCsv(month: string, rates: RateSummary[], hsns: HsnSummary[], b2b: GstTotals, b2c: GstTotals, invoiceCounts: { b2b: number; b2c: number }, creditNoteCounts: { b2b: number; b2c: number }) {
   const rows: (string | number)[][] = [
     ['GST summary for accountant', month],
     [],
@@ -184,17 +158,17 @@ export async function GET(request: Request) {
       creditLinesById.set(line.credit_note_id, group)
     }
 
-    const record = (line: InvoiceLine | CreditNoteLine, sign: 1 | -1, totals: Totals) => {
+    const record = (line: InvoiceLine | CreditNoteLine, sign: 1 | -1, totals: GstTotals) => {
       const rate = line.gst_rate_bps
       const rateRow = rateMap.get(rate) ?? { rate_bps: rate, ...emptyTotals() }
-      add(rateRow, line, sign)
+      addGstTotals(rateRow, line, sign)
       rateMap.set(rate, rateRow)
       const hsn = line.hsn_code?.trim() || 'Not provided'
       const key = `${hsn}:${rate}`
       const hsnRow = hsnMap.get(key) ?? { hsn_code: hsn, rate_bps: rate, ...emptyTotals() }
-      add(hsnRow, line, sign)
+      addGstTotals(hsnRow, line, sign)
       hsnMap.set(key, hsnRow)
-      add(totals, line, sign)
+      addGstTotals(totals, line, sign)
     }
 
     const invoiceCounts = { b2b: 0, b2c: 0 }

@@ -63,7 +63,7 @@ export default function OrderRefundAction({ orderId, orderTotal }: { orderId: st
       ) : (
         <form onSubmit={submit} className="w-full space-y-3 rounded-xl border border-silver bg-white p-4 md:max-w-xl">
           <h3 className="text-sm font-semibold text-navy-dark">Request a refund</h3>
-          <p className="text-xs leading-5 text-slate-600">An issued invoice is required. Complete the payment refund separately before marking this request as refunded.</p>
+          <p className="text-xs leading-5 text-slate-600">An issued invoice is required for this admin-created request. After approval, complete the payout outside FreshRide and record its reference in Refunds.</p>
           <label className="block text-xs font-medium text-slate-700">Amount (₹)
             <input type="number" min="0.01" step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} className="mt-1 block min-h-10 w-full rounded-lg border border-silver px-3 text-sm text-navy-dark outline-none focus:border-green-primary focus:ring-2 focus:ring-green-primary/20" />
           </label>

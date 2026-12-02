@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation'
 import { ShoppingCart, Menu, X, User, Phone } from 'lucide-react'
 import { useCartStore } from '@/hooks/useCartStore'
 import { createClient } from '@/lib/supabase/client'
+import StoreWhatsAppLink from '@/components/layout/StoreWhatsAppLink'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
 
 const navLinks = [
@@ -105,14 +106,15 @@ export default function Navbar() {
         <div className="bg-green-primary text-white text-xs py-2 px-4 text-center overflow-hidden">
           <span className="hidden sm:inline">🦋 Free shipping on orders above ₹999 &nbsp;|&nbsp; </span>
           <span className="sm:hidden">🦋 Free shipping above ₹999 | </span>
-          <a
-            href="https://wa.me/916235958246?text=Hi%2C%20I%20would%20like%20to%20know%20more%20about%20Butterfly%20Fresh%20Ride"
+          <StoreWhatsAppLink
+            message="Hi, I would like to know more about Butterfly Fresh Ride"
             className="underline hover:text-gold-accent transition-colors"
             target="_blank"
             rel="noopener noreferrer"
+            title="WhatsApp for bulk orders"
           >
             WhatsApp for bulk orders
-          </a>
+          </StoreWhatsAppLink>
         </div>
 
         <nav className="container-wide flex items-center justify-between h-14 md:h-16">
@@ -120,7 +122,7 @@ export default function Navbar() {
           <Link href="/" className="flex items-center gap-3 group">
             <div className="relative w-10 h-10">
               <Image
-                src="/images/loogo.png"
+                src="/images/logo1.png"
                 alt="Butterfly Fresh Ride Logo"
                 fill
                 sizes="40px"
@@ -235,7 +237,7 @@ export default function Navbar() {
             <div className="p-6 border-b border-silver flex justify-between items-center">
               <div className="flex items-center gap-2">
                 <div className="relative w-8 h-8">
-                  <Image src="/images/loogo.png" alt="Logo" fill sizes="32px" className="object-contain" />
+                  <Image src="/images/logo1.png" alt="Logo" fill sizes="32px" className="object-contain" />
                 </div>
                 <span className="font-bold text-green-primary">BUTTERFLY</span>
               </div>

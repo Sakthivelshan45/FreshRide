@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
@@ -87,6 +87,7 @@ export default function AdminTopBar({
   const [notificationsError, setNotificationsError] = useState('')
   const [notificationsLoading, setNotificationsLoading] = useState(true)
   const [profileOpen, setProfileOpen] = useState(false)
+  const notificationsMenuRef = useRef<HTMLDivElement>(null)
   const searchTerm = search.trim()
   const activeSearchState = searchState.term === searchTerm ? searchState : null
   const results = activeSearchState?.results ?? []
@@ -146,12 +147,32 @@ export default function AdminTopBar({
       }
     }
     void loadNotifications()
-    const interval = window.setInterval(() => void loadNotifications(), 60_000)
+    const interval = window.setInterval(() => void loadNotifications(), 30_000)
     return () => {
       controller.abort()
       window.clearInterval(interval)
     }
   }, [])
+
+  useEffect(() => {
+    if (!notificationsOpen) return
+
+    function handlePointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && !notificationsMenuRef.current?.contains(event.target)) {
+        setNotificationsOpen(false)
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setNotificationsOpen(false)
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [notificationsOpen])
 
   async function markNotificationRead(notification: AdminNotification) {
     if (notification.is_read) return
@@ -254,7 +275,7 @@ export default function AdminTopBar({
         </div>
 
         <div className="relative ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
-          <div className="relative">
+          <div ref={notificationsMenuRef} className="relative">
             <button
               type="button"
               onClick={() => {

@@ -1,6 +1,9 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { MapPin, Phone, Mail } from 'lucide-react'
+import StoreWhatsAppLink from '@/components/layout/StoreWhatsAppLink'
+import StoreEmailLink, { StoreEmailAddress } from '@/components/layout/StoreEmailLink'
+import { business } from '@/src/config/business'
 
 // Inline SVGs for social icons removed from newer lucide-react
 const InstagramIcon = () => (
@@ -34,7 +37,7 @@ export default function Footer() {
         <div className="lg:col-span-1">
           <div className="flex items-center gap-3 mb-5">
             <div className="relative w-10 h-10">
-              <Image src="/images/loogo.png" alt="Butterfly Fresh Ride" fill sizes="40px" className="object-contain" />
+              <Image src="/images/logo1.png" alt="Butterfly Fresh Ride" fill sizes="40px" className="object-contain" />
             </div>
             <div>
               <p className="text-sm font-bold tracking-widest">BUTTERFLY</p>
@@ -45,15 +48,14 @@ export default function Footer() {
             Premium disposable travel bedding kits designed for comfort, convenience and hygiene during overnight journeys.
           </p>
           <div className="flex gap-4">
-            <a
-              href="https://wa.me/916235958246"
+            <StoreWhatsAppLink
               target="_blank"
               rel="noopener noreferrer"
               className="text-green-light hover:text-[#25D366] transition-colors"
               title="WhatsApp"
             >
               <WhatsAppIcon />
-            </a>
+            </StoreWhatsAppLink>
             <a
               href="https://instagram.com/butterflyfreshride"
               target="_blank"
@@ -140,10 +142,10 @@ export default function Footer() {
               </a>
             </li>
             <li>
-              <a href="mailto:info@butterflygroups.com" className="flex gap-3 text-green-light hover:text-white transition-colors">
+              <StoreEmailLink fallbackEmail={business.supportEmail} className="flex gap-3 text-green-light hover:text-white transition-colors">
                 <Mail size={16} className="flex-shrink-0" />
-                <span>info@butterflygroups.com</span>
-              </a>
+                <StoreEmailAddress fallbackEmail={business.supportEmail} />
+              </StoreEmailLink>
             </li>
           </ul>
 

@@ -45,7 +45,7 @@ const sections: PolicySection[] = [
     title: 'How to request a return',
     content: (
       <>
-        <p>Contact us within the return window by email at <a href={`mailto:${business.supportEmail}`}>{business.supportEmail}</a>, WhatsApp at +{business.whatsappNumber}, or through our <a href="/contact">contact page</a>. Include your order number, reason for the request, photos or unboxing video, and a phone number where we can reach you.</p>
+        <p>If you placed your order while signed in, submit a return request from <a href="/account/orders">My Orders</a> within the return window. For guest orders, contact us by email at <a href={`mailto:${business.supportEmail}`}>{business.supportEmail}</a>, WhatsApp at +{business.whatsappNumber}, or through our <a href="/contact">contact page</a>. Include your order number, reason for the request, photos or unboxing video, and a phone number where we can reach you.</p>
         <p>Do not send an item back before receiving return instructions. If approved, we will explain the pickup or return-shipping process and whether we will arrange collection or ask you to ship the item. We will confirm responsibility for return shipping when the request is approved.</p>
       </>
     ),
@@ -54,7 +54,7 @@ const sections: PolicySection[] = [
     id: 'resolution-and-refunds',
     title: 'Replacement and refunds',
     content: (
-      <p>Depending on the issue and product availability, we may offer a replacement or refund after the return is approved and any required inspection is complete. Approved refunds are initiated to the original payment method through Razorpay or the relevant payment provider, normally within {business.refundTimelineDays}. Your bank or payment provider may take additional time to credit the amount.</p>
+      <p>Depending on the issue and product availability, we may offer a replacement or refund after the return is approved and any required inspection is complete. Refunds are processed manually by our team to the original payment method or, for cash-on-delivery orders, through an agreed payout method. We will provide a payment reference when the refund is recorded. Processing normally takes {business.refundTimelineDays}; your bank or payment provider may take additional time to credit the amount.</p>
     ),
   },
   {

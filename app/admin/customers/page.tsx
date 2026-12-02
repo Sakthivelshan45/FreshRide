@@ -30,7 +30,7 @@ export default async function AdminCustomersPage({
   const supabaseAdmin = createAdminClient()
   const { data: customers, error } = await supabaseAdmin
     .from('profiles')
-    .select('id, full_name, phone, avatar_path, is_admin, gstin, customer_tags, created_at')
+    .select('id, full_name, phone, avatar_path, is_admin, is_active, gstin, customer_tags, created_at')
     .order('created_at', { ascending: false })
 
   if (error) {
@@ -151,6 +151,7 @@ export default async function AdminCustomersPage({
     orders: orderCounts.get(customer.id) ?? 0,
     total_spent: spendByCustomer.get(customer.id) ?? 0,
     is_admin: customer.is_admin,
+    is_active: customer.is_active,
     gstin: customer.gstin,
     customer_tags: [
       ...(customer.customer_tags?.length ? customer.customer_tags : [customer.gstin ? 'B2B' : 'B2C']),

@@ -109,6 +109,10 @@ function formatActivityDetails(entry: {
   } else if (entry.entity_type === 'business_settings') {
     const storeName = textValue(details.store_name)
     if (storeName) parts.push(`Store name: ${storeName}`)
+    const contactEmail = textValue(details.notification_email)
+    if (contactEmail) parts.push(`Customer contact email: ${contactEmail}`)
+    const whatsappNumber = textValue(details.whatsapp_number)
+    if (whatsappNumber) parts.push(`WhatsApp: ${whatsappNumber}`)
     const rates = objectValue(details.shipping_rates)
     for (const key of ['standard_fee_paise', 'free_shipping_threshold_paise']) {
       const value = rates[key]
