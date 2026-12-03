@@ -26,9 +26,9 @@ import type { OrderExportFilters } from '@/lib/admin/orders-export'
 import { getOrderExportDateBounds } from '@/lib/admin/orders-export'
 import { formatPrice } from '@/lib/utils/helpers'
 import { createClient } from '@/lib/supabase/client'
-import { useAdminRealtimeToast } from '@/components/admin/useAdminRealtimeToast'
 import { useRealtimeTable, type AdminRealtimeChange, type AdminRealtimeListener } from '@/lib/hooks/useRealtimeTable'
 import { useInitialRows } from '@/lib/hooks/useInitialRows'
+import { fetchAdminMutation } from '@/lib/admin/admin-toast'
 import { StatusBadge as SharedStatusBadge } from '@/components/admin/AdminPrimitives'
 import OrderInvoiceButton from '@/components/admin/OrderInvoiceButton'
 import OrderRefundAction from '@/components/admin/OrderRefundAction'
@@ -425,12 +425,12 @@ function FullDetailsDrawer({
           <section className="rounded-xl border border-silver p-4">
             <h3 className="text-sm font-semibold text-navy-dark">Invoice</h3>
             <p className="mb-3 mt-1 text-xs text-green-secondary">Invoices are issued once per order and cannot be edited or deleted.</p>
-            <OrderInvoiceButton orderId={order.id} fulfillmentStatus={order.fulfillment_status} />
+            <OrderInvoiceButton orderId={order.id} orderNumber={order.order_number} fulfillmentStatus={order.fulfillment_status} />
           </section>
           <section className="rounded-xl border border-silver p-4">
             <h3 className="text-sm font-semibold text-navy-dark">Refund</h3>
             <p className="mb-3 mt-1 text-xs text-green-secondary">Create a full or partial refund request for this invoiced order.</p>
-            <OrderRefundAction orderId={order.id} orderTotal={Number(order.total)} />
+            <OrderRefundAction orderId={order.id} orderNumber={order.order_number} orderTotal={Number(order.total)} />
           </section>
         </div>
       </aside>
@@ -466,8 +466,6 @@ export default function OrdersLiveView({
   const [actionFeedback, setActionFeedback] = useState<{ orderId: string; message: string; error: boolean } | null>(null)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const shouldReduceMotion = useReducedMotion()
-  const { showToast, toast } = useAdminRealtimeToast()
-
   const updateOrder = useCallback((order: AdminOrder | null, orderId: string) => {
     setOrders((current) => {
       const currentOrder = current.find((existing) => existing.id === orderId)
@@ -556,8 +554,7 @@ export default function OrdersLiveView({
 
     const order = await fetchOrderById(id)
     updateOrder(order, id)
-    if (change.event === 'INSERT') showToast('New order received')
-  }, [showToast, updateOrder])
+  }, [updateOrder])
 
   const handleOrderItemChange = useCallback(async (change: AdminRealtimeChange) => {
     const orderId = change.record?.order_id ?? change.oldRecord?.order_id
@@ -634,10 +631,18 @@ export default function OrdersLiveView({
     setUpdatingOrderId(order.id)
     setActionFeedback(null)
     try {
-      const response = await fetch(`/api/admin/orders/${order.id}`, {
+      const response = await fetchAdminMutation(`/api/admin/orders/${order.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ fulfillment_status: action.status, ...(shipment ?? {}) }),
+      }, {
+        title: action.status === 'confirmed'
+          ? 'Order confirmed'
+          : action.status === 'shipped' ? 'Order marked as shipped' : 'Order marked as delivered',
+        description: action.status === 'shipped'
+          ? `Order #${order.order_number} shipped${shipment?.courier_name ? ` with ${shipment.courier_name}` : ''}${shipment?.tracking_number ? ` (tracking ${shipment.tracking_number})` : ''}.`
+          : `Order #${order.order_number} is now ${action.status}.`,
+        suppressNotificationKinds: ['low_stock'],
       })
       const result = await response.json() as {
         error?: string
@@ -666,7 +671,6 @@ export default function OrdersLiveView({
 
   return (
     <MotionConfig reducedMotion="user">
-      {toast}
       <section aria-label="Order management">
         <header className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
@@ -911,8 +915,8 @@ export default function OrdersLiveView({
                                 >
                                   Full details
                                 </button>
-                                <OrderInvoiceButton orderId={order.id} fulfillmentStatus={order.fulfillment_status} />
-                                <OrderRefundAction orderId={order.id} orderTotal={Number(order.total)} />
+                                <OrderInvoiceButton orderId={order.id} orderNumber={order.order_number} fulfillmentStatus={order.fulfillment_status} />
+                                <OrderRefundAction orderId={order.id} orderNumber={order.order_number} orderTotal={Number(order.total)} />
                                 {actionFeedback?.orderId === order.id && (
                                   <p
                                     role={actionFeedback.error ? 'alert' : 'status'}

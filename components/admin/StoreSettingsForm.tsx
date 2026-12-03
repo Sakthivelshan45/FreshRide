@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Save } from 'lucide-react'
 import { toPaise } from '@/lib/gst/money'
 import { Skeleton } from '@/components/admin/AdminPrimitives'
+import { fetchAdminMutation } from '@/lib/admin/admin-toast'
 
 type Settings = {
   store_name: string
@@ -58,7 +59,7 @@ export default function StoreSettingsForm() {
     try {
       const standardFeePaise = toPaise(fee)
       const freeThresholdPaise = toPaise(threshold)
-      const response = await fetch('/api/admin/settings/store', {
+      const response = await fetchAdminMutation('/api/admin/settings/store', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -68,6 +69,9 @@ export default function StoreSettingsForm() {
           standard_fee_paise: standardFeePaise,
           free_shipping_threshold_paise: freeThresholdPaise,
         }),
+      }, {
+        title: 'Store settings saved',
+        description: 'Store contact and shipping charge settings were updated.',
       })
       const result = await response.json() as { error?: string }
       if (!response.ok) throw new Error(result.error || 'Could not save store settings.')

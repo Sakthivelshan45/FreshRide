@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import SiteContentRealtime from '@/components/layout/SiteContentRealtime'
+import CookieConsent from '@/components/cookies/CookieConsent'
 import './globals.css'
 
 export const viewport: Viewport = {
@@ -88,6 +89,7 @@ export default function RootLayout({
       <body suppressHydrationWarning className="font-sans bg-white text-navy-dark antialiased">
         {children}
         <SiteContentRealtime />
+        <CookieConsent />
       </body>
     </html>
   )

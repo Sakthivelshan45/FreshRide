@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { DataTable, EmptyState, Skeleton } from '@/components/admin/AdminPrimitives'
 import { requiresAdminPassword, type AdminRole } from '@/lib/admin/admin-user-policy'
+import { fetchAdminMutation } from '@/lib/admin/admin-toast'
 
 type AdminUser = {
   id: string
@@ -83,10 +84,12 @@ export default function AdminUsers({ currentUserId }: { currentUserId: string })
     event.preventDefault()
     if (!pendingChange) return
 
+    const roleChanged = pendingChange.role !== pendingChange.user.admin_role
+    const userName = administratorName(pendingChange.user)
     setSaving(true)
     setError('')
     try {
-      const response = await fetch('/api/admin/users', {
+      const response = await fetchAdminMutation('/api/admin/users', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -96,6 +99,13 @@ export default function AdminUsers({ currentUserId }: { currentUserId: string })
             : { is_active: pendingChange.is_active }),
           ...(pendingChange.passwordRequired ? { password } : {}),
         }),
+      }, {
+        title: roleChanged
+          ? 'Administrator role updated'
+          : pendingChange.is_active ? 'Administrator activated' : 'Administrator deactivated',
+        description: roleChanged
+          ? `${userName} now has ${pendingChange.role === 'owner' ? 'Owner' : 'Staff'} access.`
+          : `${userName}'s account is now ${pendingChange.is_active ? 'active' : 'inactive'}.`,
       })
       const result = await response.json() as {
         role?: AdminRole
@@ -125,10 +135,13 @@ export default function AdminUsers({ currentUserId }: { currentUserId: string })
     setGrantError('')
     setGrantMessage('')
     try {
-      const response = await fetch('/api/admin/users', {
+      const response = await fetchAdminMutation('/api/admin/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: grantEmail, role: grantRole, password: grantPassword }),
+      }, {
+        title: 'Administrator access granted',
+        description: `${grantEmail} was granted ${grantRole === 'owner' ? 'Owner' : 'Staff'} access.`,
       })
       const result = await response.json() as { user?: AdminUser; error?: string }
       if (!response.ok || !result.user) {

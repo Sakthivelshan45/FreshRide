@@ -490,6 +490,7 @@ const TRUST_BADGES = [
 export default function HeroSection() {
   const prefersReduced = useReducedMotion() ?? false
   const [webGLOk, setWebGLOk] = useState(true)
+  const [sceneReplayKey, setSceneReplayKey] = useState(0)
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
   )
@@ -506,6 +507,12 @@ export default function HeroSection() {
     }
     mq.addListener(update)
     return () => mq.removeListener(update)
+  }, [])
+
+  useEffect(() => {
+    const replayScene = () => setSceneReplayKey((key) => key + 1)
+    window.addEventListener('butterfly-cookie-consent', replayScene)
+    return () => window.removeEventListener('butterfly-cookie-consent', replayScene)
   }, [])
 
   // Detect WebGL support once on mount
@@ -537,7 +544,7 @@ export default function HeroSection() {
   /* ── 3D or fallback visual (desktop can use the live scene again when post-processing is stable) ── */
   const renderVisual = (lowPower: boolean) =>
     webGLOk ? (
-      <HeroScene3D reducedMotion={prefersReduced} lowPower={lowPower} />
+      <HeroScene3D key={sceneReplayKey} reducedMotion={prefersReduced} lowPower={lowPower} />
     ) : (
       <StaticFallback />
     )

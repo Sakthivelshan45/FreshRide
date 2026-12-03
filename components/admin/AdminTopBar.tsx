@@ -6,6 +6,8 @@ import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import { Bell, ChevronDown, LoaderCircle, Search, X } from 'lucide-react'
 import AdminSignOutButton from '@/components/admin/AdminSignOutButton'
+import { useAdminRealtimeToast } from '@/components/admin/useAdminRealtimeToast'
+import { ADMIN_TOAST_EVENT } from '@/lib/admin/admin-toast'
 import type { Database } from '@/types/database'
 
 type SearchResult = {
@@ -87,7 +89,10 @@ export default function AdminTopBar({
   const [notificationsError, setNotificationsError] = useState('')
   const [notificationsLoading, setNotificationsLoading] = useState(true)
   const [profileOpen, setProfileOpen] = useState(false)
+  const notificationIdsRef = useRef<Set<AdminNotification['id']> | null>(null)
+  const suppressedNotificationKindsRef = useRef(new Map<string, number>())
   const notificationsMenuRef = useRef<HTMLDivElement>(null)
+  const { showToast, toast } = useAdminRealtimeToast()
   const searchTerm = search.trim()
   const activeSearchState = searchState.term === searchTerm ? searchState : null
   const results = activeSearchState?.results ?? []
@@ -135,6 +140,24 @@ export default function AdminTopBar({
         if (!response.ok || !result.notifications || typeof result.unread_count !== 'number') {
           throw new Error(result.error || 'Could not load notifications.')
         }
+        const previousIds = notificationIdsRef.current
+        if (previousIds) {
+          const incoming = result.notifications.filter((notification) => !previousIds.has(notification.id))
+          const now = Date.now()
+          for (const [kind, expiresAt] of suppressedNotificationKindsRef.current) {
+            if (expiresAt <= now) suppressedNotificationKindsRef.current.delete(kind)
+          }
+          const toastable = incoming.filter((notification) => {
+            const expiresAt = suppressedNotificationKindsRef.current.get(notification.kind)
+            if (expiresAt === undefined) return true
+            return expiresAt <= now
+          })
+          if (toastable.length) {
+            const latest = toastable[0]
+            showToast(latest.title, latest.message, result.unread_count)
+          }
+        }
+        notificationIdsRef.current = new Set(result.notifications.map((notification) => notification.id))
         setNotifications(result.notifications)
         setUnreadCount(result.unread_count)
         setNotificationsError('')
@@ -147,12 +170,30 @@ export default function AdminTopBar({
       }
     }
     void loadNotifications()
-    const interval = window.setInterval(() => void loadNotifications(), 30_000)
+    const interval = window.setInterval(() => void loadNotifications(), 15_000)
     return () => {
       controller.abort()
       window.clearInterval(interval)
     }
-  }, [])
+  }, [showToast])
+
+  useEffect(() => {
+    function handleAdminToast(event: Event) {
+      if (!(event instanceof CustomEvent)) return
+      const detail: unknown = event.detail
+      if (typeof detail !== 'object' || detail === null || !('title' in detail) || typeof detail.title !== 'string') return
+      const description = 'description' in detail && typeof detail.description === 'string' ? detail.description : undefined
+      if ('suppressNotificationKinds' in detail && Array.isArray(detail.suppressNotificationKinds)) {
+        for (const kind of detail.suppressNotificationKinds) {
+          if (typeof kind === 'string') suppressedNotificationKindsRef.current.set(kind, Date.now() + 30_000)
+        }
+      }
+      showToast(detail.title, description)
+    }
+
+    window.addEventListener(ADMIN_TOAST_EVENT, handleAdminToast)
+    return () => window.removeEventListener(ADMIN_TOAST_EVENT, handleAdminToast)
+  }, [showToast])
 
   useEffect(() => {
     if (!notificationsOpen) return
@@ -209,6 +250,7 @@ export default function AdminTopBar({
   }
 
   return (
+    <>
     <header className="sticky top-14 z-30 border-b border-[#E4EAE5] bg-white/95 backdrop-blur lg:top-0">
       <div className="mx-auto flex min-h-16 max-w-[1480px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">
         <div className="min-w-[7rem] flex-1 lg:flex-none">
@@ -366,5 +408,7 @@ export default function AdminTopBar({
         </div>
       </div>
     </header>
+      {toast}
+    </>
   )
 }

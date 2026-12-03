@@ -42,6 +42,8 @@ Edit `.env.local`:
 | `RAZORPAY_WEBHOOK_SECRET` | Razorpay Dashboard → Settings → Webhooks |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase Dashboard → Settings → API (server-side only) |
 | `NEXT_PUBLIC_SITE_URL` | Site origin (for example `http://localhost:3000` locally) |
+| `RESEND_API_KEY` | Resend Dashboard → API Keys (server-side only; required to send B2B quotes) |
+| `RESEND_FROM_EMAIL` | Sender address on a domain verified in Resend |
 
 ---
 

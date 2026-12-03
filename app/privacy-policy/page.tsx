@@ -52,7 +52,10 @@ const sections: PolicySection[] = [
     id: 'cookies-and-analytics',
     title: 'Cookies and analytics',
     content: (
-      <p>Our website may use cookies and similar technologies to keep the site working, remember preferences, understand traffic and improve our services. You can manage cookies through your browser settings; disabling some cookies may affect website features. Where required, we will seek consent before using non-essential cookies or analytics.</p>
+      <>
+        <p>Our website uses cookies and similar technologies to keep the site working, remember preferences and, with your permission, support analytics or marketing. We have not currently installed any analytics or marketing scripts. Supabase authentication and Razorpay payment services may use their own necessary technologies.</p>
+        <p>For storage names, categories and duration, see our <a href="/cookie-policy">Cookie Policy</a>. You can use the “Cookie Settings” link in the footer to manage or withdraw consent.</p>
+      </>
     ),
   },
   {

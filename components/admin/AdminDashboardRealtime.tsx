@@ -2,19 +2,14 @@
 
 import { useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
-import { useAdminRealtimeToast } from '@/components/admin/useAdminRealtimeToast'
-import { useRealtimeTable, type AdminRealtimeChange, type AdminRealtimeListener } from '@/lib/hooks/useRealtimeTable'
+import { useRealtimeTable, type AdminRealtimeListener } from '@/lib/hooks/useRealtimeTable'
 
 export default function AdminDashboardRealtime() {
   const router = useRouter()
-  const { showToast, toast } = useAdminRealtimeToast()
 
-  const handleRealtimeChange = useCallback((change: AdminRealtimeChange) => {
-    if (change.event === 'INSERT') {
-      showToast(change.table === 'orders' ? 'New order received' : 'New enquiry received')
-    }
+  const handleRealtimeChange = useCallback(() => {
     router.refresh()
-  }, [router, showToast])
+  }, [router])
 
   const refetchDashboard = useCallback(() => {
     router.refresh()
@@ -57,5 +52,5 @@ export default function AdminDashboardRealtime() {
     onConnectionError: refetchDashboard,
   })
 
-  return toast
+  return null
 }

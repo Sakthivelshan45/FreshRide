@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import { Save, ArrowLeft, Loader2, Star, Trash2, ArrowUp, ArrowDown, Plus } from 'lucide-react'
+import { fetchAdminMutation } from '@/lib/admin/admin-toast'
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 const MAX_PRODUCT_IMAGES = 10
@@ -192,10 +193,15 @@ export default function ProductForm({ product }: { product?: Product }) {
         gst_rate_percent: form.gst_rate_percent === '' ? null : Number(form.gst_rate_percent),
       }
 
-      const res = await fetch(url, {
+      const res = await fetchAdminMutation(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+      }, {
+        title: method === 'POST' ? 'Product created' : 'Product updated',
+        description: method === 'POST'
+          ? `${form.name} was added to the catalog.`
+          : `Details for ${form.name} were updated.`,
       })
       const responseText = await res.text()
       let data: { success?: boolean; error?: string } | null = null

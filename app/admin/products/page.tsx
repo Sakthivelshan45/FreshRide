@@ -4,11 +4,32 @@ import Image from 'next/image'
 import { createClient } from '@/lib/supabase/server'
 import { formatPrice } from '@/lib/utils/helpers'
 import { Plus, Edit, Package, CheckCircle, XCircle } from 'lucide-react'
+import AdminProductsRealtime from '@/components/admin/AdminProductsRealtime'
 import DeleteProductButton from '@/components/admin/DeleteProductButton'
 import ToggleActiveButton from '@/components/admin/ToggleActiveButton'
 
 export const metadata: Metadata = { title: 'Products | Admin' }
 export const dynamic = 'force-dynamic'
+
+type ProductVariantStock = {
+  id: string
+  name: string
+  price: number
+  stock: number
+  low_stock_threshold: number | null
+  sort_order: number
+  is_active: boolean
+}
+
+function getStockTextClass(variant: ProductVariantStock) {
+  if (variant.stock <= 0) return 'text-red-600'
+  if (variant.stock <= (variant.low_stock_threshold ?? 10)) return 'text-amber-700'
+  return 'text-green-700'
+}
+
+function sortVariants(variants: ProductVariantStock[]) {
+  return [...variants].sort((a, b) => a.sort_order - b.sort_order)
+}
 
 function getProductImageSrc(value: string | null | undefined): string | null {
   const src = value?.trim()
@@ -41,12 +62,13 @@ export default async function AdminProductsPage() {
   const products = (data ?? []) as Array<{
     id: string; name: string; slug: string; short_description: string | null
     is_active: boolean; created_at: string
-    product_variants: { id: string; name: string; price: number; stock: number; is_active: boolean }[]
+    product_variants: ProductVariantStock[]
     product_images: { url: string; alt: string | null; is_primary: boolean }[]
   }>
 
   return (
     <div className="min-w-0 p-4 sm:p-6 lg:p-8">
+      <AdminProductsRealtime />
       <div className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="mb-1 font-serif text-2xl text-navy-dark sm:text-3xl">Products</h1>
@@ -71,7 +93,7 @@ export default async function AdminProductsPage() {
             <table className="w-full min-w-[920px] text-sm">
               <thead className="bg-light-bg border-b border-silver">
                 <tr>
-                  {['Image', 'Product', 'Price', 'Stock', 'Status', 'Actions'].map((heading) => (
+                  {['Image', 'Product', 'Price', 'Stock by variant', 'Status', 'Actions'].map((heading) => (
                     <th key={heading} scope="col" className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-green-secondary">{heading}</th>
                   ))}
                 </tr>
@@ -80,9 +102,9 @@ export default async function AdminProductsPage() {
                 {products.map((product) => {
                   const primaryImage = product.product_images?.find(i => i.is_primary) ?? product.product_images?.[0]
                   const imageSrc = getProductImageSrc(primaryImage?.url)
-                  const variant = product.product_variants?.[0]
+                  const variants = sortVariants(product.product_variants ?? [])
+                  const variant = variants[0]
                   const price = variant?.price ?? 0
-                  const stock = variant?.stock ?? 0
 
                   return (
                     <tr key={product.id} className="hover:bg-light-bg">
@@ -114,9 +136,18 @@ export default async function AdminProductsPage() {
 
                       {/* Stock */}
                       <td className="px-4 py-3">
-                        <span className={`text-xs font-medium ${stock > 10 ? 'text-green-600' : stock > 0 ? 'text-amber-600' : 'text-red-500'}`}>
-                          {stock === 0 ? 'Out of stock' : `${stock} units`}
-                        </span>
+                        {variants.length ? (
+                          <ul className="space-y-1.5">
+                            {variants.map((stockVariant) => (
+                              <li key={stockVariant.id} className="text-xs">
+                                <span className="font-medium text-slate-600">{stockVariant.name}: </span>
+                                <span className={`font-semibold ${getStockTextClass(stockVariant)}`}>
+                                  {stockVariant.stock <= 0 ? 'Out of stock' : `${stockVariant.stock} units`}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : <span className="text-xs text-slate-500">No variants</span>}
                       </td>
 
                       {/* Status */}
@@ -152,9 +183,9 @@ export default async function AdminProductsPage() {
             {products.map((product) => {
               const primaryImage = product.product_images?.find((image) => image.is_primary) ?? product.product_images?.[0]
               const imageSrc = getProductImageSrc(primaryImage?.url)
-              const variant = product.product_variants?.[0]
+              const variants = sortVariants(product.product_variants ?? [])
+              const variant = variants[0]
               const price = variant?.price ?? 0
-              const stock = variant?.stock ?? 0
 
               return (
                 <article key={product.id} className="min-w-0 p-4 sm:p-5">
@@ -189,9 +220,16 @@ export default async function AdminProductsPage() {
                       </dd>
                     </div>
                     <div className="min-w-0">
-                      <dt className="text-xs text-gray-600">Stock</dt>
-                      <dd className={`mt-0.5 text-xs font-medium ${stock > 10 ? 'text-green-600' : stock > 0 ? 'text-amber-600' : 'text-red-500'}`}>
-                        {stock === 0 ? 'Out of stock' : `${stock} units`}
+                      <dt className="text-xs text-gray-600">Stock by variant</dt>
+                      <dd className="mt-1 space-y-1">
+                        {variants.length ? variants.map((stockVariant) => (
+                          <p key={stockVariant.id} className="text-xs">
+                            <span className="font-medium text-slate-600">{stockVariant.name}: </span>
+                            <span className={`font-semibold ${getStockTextClass(stockVariant)}`}>
+                              {stockVariant.stock <= 0 ? 'Out of stock' : `${stockVariant.stock} units`}
+                            </span>
+                          </p>
+                        )) : <span className="text-xs text-slate-500">No variants</span>}
                       </dd>
                     </div>
                   </dl>

@@ -4,8 +4,17 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { LoaderCircle, RotateCcw } from 'lucide-react'
 import { toPaise } from '@/lib/gst/money'
+import { fetchAdminMutation } from '@/lib/admin/admin-toast'
 
-export default function OrderRefundAction({ orderId, orderTotal }: { orderId: string; orderTotal: number }) {
+export default function OrderRefundAction({
+  orderId,
+  orderNumber,
+  orderTotal,
+}: {
+  orderId: string
+  orderNumber: string
+  orderTotal: number
+}) {
   const [open, setOpen] = useState(false)
   const [amount, setAmount] = useState((orderTotal).toFixed(2))
   const [reason, setReason] = useState('')
@@ -30,7 +39,7 @@ export default function OrderRefundAction({ orderId, orderTotal }: { orderId: st
 
     setSaving(true)
     try {
-      const response = await fetch('/api/admin/refunds', {
+      const response = await fetchAdminMutation('/api/admin/refunds', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -38,6 +47,10 @@ export default function OrderRefundAction({ orderId, orderTotal }: { orderId: st
           amount_paise: amountPaise,
           reason: reason.trim(),
         }),
+      }, {
+        title: 'Refund request submitted',
+        description: `Refund request for order #${orderNumber} is in the Refunds queue.`,
+        suppressNotificationKinds: ['refund_request'],
       })
       const result = await response.json() as { error?: string }
       if (!response.ok) throw new Error(result.error || 'Could not request the refund.')

@@ -122,7 +122,6 @@ export async function POST(request: NextRequest) {
       .from('orders')
       .update({
         status: 'paid',
-        fulfillment_status: 'confirmed',
         razorpay_payment_id: razorpayPaymentId,
         updated_at: new Date().toISOString(),
       })

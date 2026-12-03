@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { fetchAdminMutation } from '@/lib/admin/admin-toast'
 
 export default function ToggleActiveButton({
   productId,
@@ -21,10 +22,15 @@ export default function ToggleActiveButton({
     setError(null)
 
     try {
-      const response = await fetch(`/api/admin/products/${productId}`, {
+      const response = await fetchAdminMutation(`/api/admin/products/${productId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ is_active: !isActive }),
+      }, {
+        title: isActive ? 'Product hidden' : 'Product published',
+        description: isActive
+          ? `${productName} is no longer visible in the storefront.`
+          : `${productName} is now visible in the storefront.`,
       })
 
       if (!response.ok) {

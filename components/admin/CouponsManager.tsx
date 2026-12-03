@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Plus, Save, X } from 'lucide-react'
 import { DataTable, EmptyState, Skeleton, StatusBadge } from '@/components/admin/AdminPrimitives'
+import { fetchAdminMutation } from '@/lib/admin/admin-toast'
 import type { Database } from '@/types/database'
 
 type Coupon = Database['public']['Tables']['coupons']['Row']
@@ -68,10 +69,15 @@ function CouponEditor({
     setSaving(true)
     setError('')
     try {
-      const response = await fetch('/api/admin/coupons', {
+      const response = await fetchAdminMutation('/api/admin/coupons', {
         method: initial.id ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...couponPayload(draft), ...(initial.id ? { id: initial.id } : {}) }),
+      }, {
+        title: initial.id ? 'Coupon updated' : 'Coupon created',
+        description: initial.id
+          ? `${draft.code.trim().toUpperCase()} changes were saved.`
+          : `${draft.code.trim().toUpperCase()} is ready to use at checkout.`,
       })
       const result = await response.json() as { coupon?: Coupon; error?: string }
       if (!response.ok || !result.coupon) throw new Error(result.error || 'Could not save this coupon.')

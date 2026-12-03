@@ -4,13 +4,17 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Trash2 } from 'lucide-react'
 import DeleteProductDialog from '@/components/admin/DeleteProductDialog'
+import { fetchAdminMutation } from '@/lib/admin/admin-toast'
 
 export default function DeleteProductButton({ productId, productName }: { productId: string; productName: string }) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const router = useRouter()
 
   const confirmDelete = async () => {
-    const response = await fetch(`/api/admin/products/${productId}`, { method: 'DELETE' })
+    const response = await fetchAdminMutation(`/api/admin/products/${productId}`, { method: 'DELETE' }, {
+      title: 'Product deleted',
+      description: `${productName} was removed from the product catalog.`,
+    })
 
     if (!response.ok) {
       let message = `Could not delete product (HTTP ${response.status}).`

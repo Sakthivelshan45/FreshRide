@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { CreditCard, ExternalLink, ReceiptText, Search } from 'lucide-react'
+import { CheckCircle2, CircleX, Clock3, CreditCard, ExternalLink, ReceiptText, RotateCcw, Search } from 'lucide-react'
 import { formatPrice } from '@/lib/utils/helpers'
 
 export type AdminPaymentRow = {
@@ -15,22 +15,68 @@ export type AdminPaymentRow = {
   createdAt: string
 }
 
+const ALL_FILTER = { value: 'all', label: 'All transactions' } as const
+
 const STATUS_FILTERS = [
-  { value: 'all', label: 'All transactions' },
   { value: 'paid', label: 'Successful' },
   { value: 'pending', label: 'Pending' },
   { value: 'failed', label: 'Failed' },
   { value: 'refunded', label: 'Refunded' },
 ] as const
 
+const STATUS_PRESENTATION = {
+  paid: {
+    Icon: CheckCircle2,
+    card: 'border-emerald-200 bg-gradient-to-br from-white to-emerald-50',
+    icon: 'bg-emerald-100 text-emerald-700',
+    count: 'text-emerald-800',
+    filter: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    activeFilter: 'bg-emerald-700 text-white',
+  },
+  pending: {
+    Icon: Clock3,
+    card: 'border-amber-200 bg-gradient-to-br from-white to-amber-50',
+    icon: 'bg-amber-100 text-amber-700',
+    count: 'text-amber-800',
+    filter: 'border-amber-200 bg-amber-50 text-amber-800',
+    activeFilter: 'bg-amber-600 text-white',
+  },
+  failed: {
+    Icon: CircleX,
+    card: 'border-rose-200 bg-gradient-to-br from-white to-rose-50',
+    icon: 'bg-rose-100 text-rose-700',
+    count: 'text-rose-800',
+    filter: 'border-rose-200 bg-rose-50 text-rose-800',
+    activeFilter: 'bg-rose-700 text-white',
+  },
+  refunded: {
+    Icon: RotateCcw,
+    card: 'border-violet-200 bg-gradient-to-br from-white to-violet-50',
+    icon: 'bg-violet-100 text-violet-700',
+    count: 'text-violet-800',
+    filter: 'border-violet-200 bg-violet-50 text-violet-800',
+    activeFilter: 'bg-violet-700 text-white',
+  },
+} as const
+
 function badgeStyle(status: string) {
   const styles: Record<string, string> = {
     paid: 'bg-emerald-50 text-emerald-800 ring-emerald-200',
     pending: 'bg-amber-50 text-amber-800 ring-amber-200',
     failed: 'bg-rose-50 text-rose-800 ring-rose-200',
-    refunded: 'bg-slate-100 text-slate-700 ring-slate-200',
+    refunded: 'bg-violet-50 text-violet-800 ring-violet-200',
   }
   return styles[status] ?? 'bg-slate-100 text-slate-700 ring-slate-200'
+}
+
+function mobileStatusBorder(status: AdminPaymentRow['status']) {
+  const styles: Record<AdminPaymentRow['status'], string> = {
+    paid: 'border-emerald-400',
+    pending: 'border-amber-400',
+    failed: 'border-rose-400',
+    refunded: 'border-violet-400',
+  }
+  return styles[status]
 }
 
 function formatDate(value: string) {
@@ -72,43 +118,64 @@ export default function PaymentsTable({
   return (
     <div className="min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
       <div className="mx-auto max-w-[1480px]">
-        <div className="mb-6">
-          <p className="text-sm font-medium text-[#2F6B52]">Sales &amp; operations</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#183628] sm:text-3xl">Payments &amp; transactions</h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-600">
-            Read-only Razorpay payment records. Cash-on-delivery orders are managed from Orders.
-          </p>
+        <div className="relative mb-6 overflow-hidden rounded-2xl border border-[#D8E8DC] bg-gradient-to-r from-[#EAF4EC] via-white to-[#FFF7E9] p-5 sm:p-7">
+          <div className="relative z-10 flex items-center justify-between gap-5">
+            <div>
+              <p className="text-sm font-semibold text-[#2F6B52]">Sales &amp; operations</p>
+              <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#183628] sm:text-3xl">Payments &amp; transactions</h1>
+              <p className="mt-1 max-w-2xl text-sm text-slate-600">
+                Read-only Razorpay payment records. Cash-on-delivery orders are managed from Orders.
+              </p>
+            </div>
+            <div aria-hidden="true" className="hidden h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/80 text-[#2F6B52] shadow-sm ring-1 ring-[#D8E8DC] sm:flex">
+              <CreditCard size={26} strokeWidth={1.8} />
+            </div>
+          </div>
+          <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-16 z-0 h-44 w-44 rounded-full bg-emerald-100/60 blur-2xl" />
         </div>
 
         <section aria-label="Payment status summary" className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-          {STATUS_FILTERS.slice(1).map((filter) => (
-            <article key={filter.value} className="rounded-xl border border-[#E2E9E4] bg-white p-4 shadow-[0_1px_2px_rgba(20,50,35,0.04)]">
-              <p className="text-xs font-medium text-slate-500">{filter.label} payments</p>
-              <p className="mt-2 text-xl font-semibold tabular-nums text-[#183628]">
-                {(statusCounts[filter.value] ?? 0).toLocaleString('en-IN')}
-              </p>
-            </article>
-          ))}
+          {STATUS_FILTERS.map((filter) => {
+            const presentation = STATUS_PRESENTATION[filter.value]
+            const Icon = presentation.Icon
+            return (
+              <article key={filter.value} className={`rounded-xl border p-4 shadow-[0_1px_2px_rgba(20,50,35,0.05)] transition-shadow hover:shadow-md ${presentation.card}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium text-slate-600">{filter.label} payments</p>
+                    <p className={`mt-2 text-xl font-bold tabular-nums ${presentation.count}`}>
+                      {(statusCounts[filter.value] ?? 0).toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                  <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl ${presentation.icon}`}>
+                    <Icon aria-hidden="true" size={18} />
+                  </span>
+                </div>
+              </article>
+            )
+          })}
         </section>
 
         <section className="overflow-hidden rounded-xl border border-[#E2E9E4] bg-white shadow-[0_1px_2px_rgba(20,50,35,0.04)]">
-          <div className="border-b border-[#E8EEE9] p-4 sm:p-5">
+          <div className="border-b border-[#E8EEE9] bg-[#FCFDFC] p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter payment records by status">
-              {STATUS_FILTERS.map((filter) => (
-                <Link
-                  key={filter.value}
-                  href={pageHref(1, filter.value, search)}
-                  aria-current={status === filter.value ? 'page' : undefined}
-                  className={`inline-flex min-h-9 items-center gap-2 rounded-full px-3 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B52] ${
-                    status === filter.value
-                      ? 'bg-[#E7F0E9] text-[#1F4D3A]'
-                      : 'bg-[#F4F7F4] text-slate-600 hover:bg-[#E9F0EA]'
-                  }`}
-                >
-                  {filter.label}
-                  <span className="tabular-nums">({filter.value === 'all' ? total : statusCounts[filter.value] ?? 0})</span>
-                </Link>
-              ))}
+              {[ALL_FILTER, ...STATUS_FILTERS].map((filter) => {
+                const presentation = filter.value === 'all' ? undefined : STATUS_PRESENTATION[filter.value]
+                const filterClass = status === filter.value
+                  ? presentation?.activeFilter ?? 'bg-[#1F4D3A] text-white'
+                  : presentation?.filter ?? 'border border-[#D8E8DC] bg-[#F0F6F1] text-[#315D45] hover:bg-[#E5F0E7]'
+                return (
+                  <Link
+                    key={filter.value}
+                    href={pageHref(1, filter.value, search)}
+                    aria-current={status === filter.value ? 'page' : undefined}
+                    className={`inline-flex min-h-9 items-center gap-2 rounded-full border border-transparent px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B52] ${filterClass}`}
+                  >
+                    {filter.label}
+                    <span className="tabular-nums">({filter.value === 'all' ? total : statusCounts[filter.value] ?? 0})</span>
+                  </Link>
+                )
+              })}
             </div>
             <form method="get" className="flex flex-col gap-2 sm:flex-row">
               {status !== 'all' && <input type="hidden" name="status" value={status} />}
@@ -142,7 +209,7 @@ export default function PaymentsTable({
             <>
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[980px] text-sm">
-                  <thead className="bg-[#F5F8F5] text-left text-xs font-medium text-slate-600">
+                  <thead className="bg-[#EFF5F0] text-left text-xs font-semibold text-slate-600">
                     <tr>
                       <th scope="col" className="px-5 py-3">Transaction</th>
                       <th scope="col" className="px-5 py-3">Order</th>
@@ -155,7 +222,7 @@ export default function PaymentsTable({
                   </thead>
                   <tbody className="divide-y divide-[#E8EEE9]">
                     {payments.map((payment) => (
-                      <tr key={payment.id} className="hover:bg-[#F9FBF9]">
+                      <tr key={payment.id} className="transition-colors even:bg-[#FCFDFC] hover:bg-[#F1F7F2]">
                         <td className="max-w-56 px-5 py-3">
                           <p className="truncate font-medium text-[#183628]" title={payment.transactionId || payment.razorpayOrderId || payment.id}>
                             {payment.transactionId || payment.razorpayOrderId || payment.id}
@@ -181,7 +248,7 @@ export default function PaymentsTable({
               </div>
               <div className="divide-y divide-[#E8EEE9] md:hidden">
                 {payments.map((payment) => (
-                  <article key={payment.id} className="p-4">
+                  <article key={payment.id} className={`border-l-4 bg-white p-4 ${mobileStatusBorder(payment.status)}`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-[#183628]">{payment.transactionId || payment.razorpayOrderId || payment.id}</p>

@@ -6,6 +6,7 @@ import { Check, LoaderCircle, X } from 'lucide-react'
 import { EmptyState, Skeleton, StatusBadge } from '@/components/admin/AdminPrimitives'
 import { formatPrice } from '@/lib/utils/helpers'
 import type { Database } from '@/types/database'
+import { fetchAdminMutation } from '@/lib/admin/admin-toast'
 
 type Refund = Database['public']['Tables']['refunds']['Row'] & {
   order: {
@@ -64,8 +65,14 @@ export default function RefundsList({ owner }: { owner: boolean }) {
     if (nextStatus === 'refunded' && !window.confirm('Confirm that you completed the refund outside FreshRide and entered its payment reference. A GST credit note will be created when an invoice exists.')) return
     setUpdating(refund.id)
     setError('')
+    const orderLabel = refund.order ? `Order #${refund.order.order_number}` : 'The order'
+    const actionLabels = {
+      approved: { title: 'Refund approved', description: 'was approved.' },
+      refunded: { title: 'Refund issued', description: 'was marked as refunded.' },
+      rejected: { title: 'Refund rejected', description: 'was rejected.' },
+    } as const
     try {
-      const response = await fetch('/api/admin/refunds', {
+      const response = await fetchAdminMutation('/api/admin/refunds', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -73,6 +80,9 @@ export default function RefundsList({ owner }: { owner: boolean }) {
           status: nextStatus,
           ...(paymentReference ? { payment_reference: paymentReference.trim() } : {}),
         }),
+      }, {
+        title: actionLabels[nextStatus].title,
+        description: `${orderLabel}'s refund request ${actionLabels[nextStatus].description}`,
       })
       const result = await response.json() as { error?: string; details?: string }
       if (!response.ok) {

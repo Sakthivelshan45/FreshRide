@@ -12,7 +12,31 @@ export const metadata: Metadata = { title: 'B2B Enquiries | Admin' }
 
 type BusinessEnquiry = Database['public']['Tables']['business_enquiries']['Row']
 
-export default async function AdminEnquiriesPage() {
+function getTodayInIndia() {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date())
+  const year = parts.find((part) => part.type === 'year')?.value ?? ''
+  const month = parts.find((part) => part.type === 'month')?.value ?? ''
+  const day = parts.find((part) => part.type === 'day')?.value ?? ''
+  return `${year}-${month}-${day}`
+}
+
+export default async function AdminEnquiriesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const params = await searchParams
+  const initialFilters = {
+    search: typeof params.q === 'string' ? params.q : '',
+    status: typeof params.status === 'string' ? params.status : 'all',
+    sort: typeof params.sort === 'string' ? params.sort : 'newest',
+    dueOnly: params.due === '1',
+  }
   const access = await checkAdminAccess('staff')
   if (!access.authorized) {
     if (access.status === 500) throw new Error(access.message)
@@ -39,9 +63,13 @@ export default async function AdminEnquiriesPage() {
         </Link>
       </header>
 
-      <div className="max-w-6xl mx-auto p-8">
+      <div className="mx-auto max-w-6xl p-4 sm:p-6 lg:p-8">
         <EnquiriesExportControls />
-        <EnquiriesLiveView initialEnquiries={enquiries as BusinessEnquiry[]} />
+        <EnquiriesLiveView
+          initialEnquiries={enquiries as BusinessEnquiry[]}
+          initialFilters={initialFilters}
+          initialToday={getTodayInIndia()}
+        />
       </div>
     </div>
   )

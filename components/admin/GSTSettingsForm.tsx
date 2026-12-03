@@ -5,6 +5,7 @@ import { LoaderCircle, Save, Upload } from 'lucide-react'
 import Image from 'next/image'
 import type { Database, Json } from '@/types/database'
 import { INDIAN_STATES } from '@/lib/gst/indian-states'
+import { fetchAdminMutation } from '@/lib/admin/admin-toast'
 
 type SettingsRow = Database['public']['Tables']['gst_settings']['Row']
 type BankDetails = {
@@ -116,7 +117,10 @@ export default function GSTSettingsForm({
     try {
       const body = new FormData()
       body.set('file', file)
-      const response = await fetch('/api/admin/settings/gst/logo', { method: 'POST', body })
+      const response = await fetchAdminMutation('/api/admin/settings/gst/logo', { method: 'POST', body }, {
+        title: 'Logo uploaded',
+        description: 'Save the settings to use it on invoices.',
+      })
       const result = await response.json() as { path?: string; signedUrl?: string; error?: string }
       if (!response.ok || !result.path || !result.signedUrl) {
         throw new Error(result.error || 'Could not upload the business logo.')
@@ -182,10 +186,13 @@ export default function GSTSettingsForm({
     setGstinError('')
 
     try {
-      const response = await fetch('/api/admin/settings/gst', {
+      const response = await fetchAdminMutation('/api/admin/settings/gst', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
+      }, {
+        title: 'Business and GST details saved',
+        description: 'Invoice, tax, and business details were updated.',
       })
       const result = await response.json() as { error?: string; details?: Record<string, string[]> }
       if (!response.ok) {

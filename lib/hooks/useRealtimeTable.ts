@@ -26,6 +26,7 @@ export type AdminRealtimeListener = {
 type UseRealtimeTableOptions = {
   channelName: string
   listeners: readonly AdminRealtimeListener[]
+  onConnected?: () => void | Promise<void>
   onConnectionError: () => void | Promise<void>
 }
 
@@ -36,16 +37,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function useRealtimeTable({
   channelName,
   listeners,
+  onConnected,
   onConnectionError,
 }: UseRealtimeTableOptions) {
   const supabase = useMemo(() => createClient(), [])
   const listenersRef = useRef(listeners)
+  const onConnectedRef = useRef(onConnected)
   const onConnectionErrorRef = useRef(onConnectionError)
   const fallbackRequestedRef = useRef(false)
 
   useEffect(() => {
     listenersRef.current = listeners
   }, [listeners])
+
+  useEffect(() => {
+    onConnectedRef.current = onConnected
+  }, [onConnected])
 
   useEffect(() => {
     onConnectionErrorRef.current = onConnectionError
@@ -115,7 +122,14 @@ export function useRealtimeTable({
         }
 
         channel.subscribe((status, error) => {
-          if (!active || (status !== 'CHANNEL_ERROR' && status !== 'TIMED_OUT')) return
+          if (!active) return
+          if (status === 'SUBSCRIBED') {
+            void Promise.resolve(onConnectedRef.current?.()).catch((callbackError: unknown) => {
+              console.error(`[${channelName}] Realtime connected callback failed:`, callbackError)
+            })
+            return
+          }
+          if (status !== 'CHANNEL_ERROR' && status !== 'TIMED_OUT') return
           console.error(`[${channelName}] Supabase Realtime ${status}:`, error)
           refetchOnce()
         })

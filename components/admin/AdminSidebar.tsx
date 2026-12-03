@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import {
   LayoutDashboard,
   MessageSquare,
@@ -14,6 +14,7 @@ import {
   CreditCard,
   ExternalLink,
   FileText,
+  ScrollText as QuotesIcon,
   Menu,
   BarChart3,
   RotateCcw,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react'
 import AdminSignOutButton from '@/components/admin/AdminSignOutButton'
 import type { AdminRole } from '@/lib/admin/authorization'
+import { useRealtimeTable, type AdminRealtimeListener } from '@/lib/hooks/useRealtimeTable'
 
 const navGroups = [
   {
@@ -45,6 +47,7 @@ const navGroups = [
     items: [
       { href: '/admin/payments', icon: CreditCard, label: 'Payments' },
       { href: '/admin/enquiries', icon: MessageSquare, label: 'B2B enquiries' },
+      { href: '/admin/quotes', icon: QuotesIcon, label: 'Quotes' },
       { href: '/admin/invoices', icon: FileText, label: 'Invoices', ownerOnly: true },
       { href: '/admin/shipping', icon: Truck, label: 'Shipping' },
       { href: '/admin/refunds', icon: RotateCcw, label: 'Refunds' },
@@ -78,41 +81,48 @@ export default function AdminSidebar({
   pendingRefunds: number
 }) {
   const pathname = usePathname()
+  const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [pendingRefunds, setPendingRefunds] = useState(initialPendingRefunds)
 
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : ''
     return () => { document.body.style.overflow = '' }
   }, [open])
 
-  useEffect(() => {
-    const controller = new AbortController()
-    const refreshPendingRefunds = async () => {
-      try {
-        const response = await fetch('/api/admin/refunds/count', {
-          cache: 'no-store',
-          signal: controller.signal,
-        })
-        const result = await response.json() as { pending_count?: number; error?: string }
-        if (!response.ok || typeof result.pending_count !== 'number') {
-          throw new Error(result.error || 'Could not refresh pending refund count.')
-        }
-        setPendingRefunds(result.pending_count)
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          console.error('Admin sidebar refund count refresh failed:', error)
-        }
-      }
-    }
+  const refreshBadgeCounts = useCallback(() => {
+    router.refresh()
+  }, [router])
+  const handleBadgeTableChange = refreshBadgeCounts
+  const badgeListeners = useMemo<AdminRealtimeListener[]>(() => [
+    {
+      id: 'sidebar-order-count',
+      source: 'postgres_changes',
+      table: 'orders',
+      events: ['INSERT', 'UPDATE', 'DELETE'],
+      onChange: handleBadgeTableChange,
+    },
+    {
+      id: 'sidebar-enquiry-count',
+      source: 'postgres_changes',
+      table: 'business_enquiries',
+      events: ['INSERT', 'UPDATE', 'DELETE'],
+      onChange: handleBadgeTableChange,
+    },
+    {
+      id: 'sidebar-refund-count',
+      source: 'postgres_changes',
+      table: 'refunds',
+      events: ['INSERT', 'UPDATE', 'DELETE'],
+      onChange: handleBadgeTableChange,
+    },
+  ], [handleBadgeTableChange])
 
-    void refreshPendingRefunds()
-    const interval = window.setInterval(() => void refreshPendingRefunds(), 30_000)
-    return () => {
-      controller.abort()
-      window.clearInterval(interval)
-    }
-  }, [])
+  useRealtimeTable({
+    channelName: 'admin:sidebar-counts',
+    listeners: badgeListeners,
+    onConnected: refreshBadgeCounts,
+    onConnectionError: refreshBadgeCounts,
+  })
 
   return (
     <>
@@ -188,7 +198,7 @@ export default function AdminSidebar({
                     : href === '/admin/enquiries'
                       ? newEnquiries
                       : href === '/admin/refunds'
-                        ? pendingRefunds
+                        ? initialPendingRefunds
                         : 0
                   return (
                     <li key={href}>
@@ -205,7 +215,7 @@ export default function AdminSidebar({
                         <Icon aria-hidden="true" size={17} strokeWidth={1.8} />
                         <span className="min-w-0 flex-1">{label}</span>
                         {count > 0 && (
-                          <span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] tabular-nums" aria-label={`${count} ${label.toLowerCase()}`}>
+                          <span className="inline-flex h-7 min-w-8 items-center justify-center rounded-full bg-amber-400 px-2.5 text-xs font-bold tabular-nums text-[#183628] shadow-sm" aria-label={`${count} ${label.toLowerCase()}`}>
                             {count > 99 ? '99+' : count}
                           </span>
                         )}

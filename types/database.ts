@@ -548,9 +548,13 @@ export interface Database {
           valid_until: string | null
           created_by: string | null
           created_at: string
+          status: 'draft' | 'sent' | 'accepted' | 'rejected' | 'expired'
+          updated_at: string
         }
-        Insert: Omit<Database['public']['Tables']['quotes']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['quotes']['Insert']>
+        Insert: Omit<Database['public']['Tables']['quotes']['Row'], 'id' | 'created_at' | 'updated_at' | 'status'> & {
+          status?: Database['public']['Tables']['quotes']['Row']['status']
+        }
+        Update: Partial<Database['public']['Tables']['quotes']['Row']>
         Relationships: []
       }
       admin_activity_log: {
@@ -697,6 +701,18 @@ export interface Database {
       issue_gst_invoice: {
         Args: { p_order_id: string; p_issue_date: string; p_prefix: string; p_data: Json; p_created_by: string }
         Returns: { invoice_id: string; invoice_number: string }[]
+      }
+      create_b2b_quote: {
+        Args: {
+          p_enquiry_id: string
+          p_created_by: string
+          p_quote_data: Json
+          p_subtotal_paise: number
+          p_total_tax_paise: number
+          p_total_paise: number
+          p_valid_until: string
+        }
+        Returns: { quote_id: string; quote_number: string }[]
       }
       issue_gst_credit_note: {
         Args: { p_refund_id: string; p_issue_date: string; p_prefix: string; p_data: Json; p_created_by: string }

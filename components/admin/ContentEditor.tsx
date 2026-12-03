@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import type { FAQ, Testimonial } from '@/types/database'
 import type { ContactPageContent } from '@/lib/validations/schemas'
+import { fetchAdminMutation, type AdminToastMessage } from '@/lib/admin/admin-toast'
 
 type ContentTab = 'contact' | 'faqs' | 'reviews'
 type FaqFields = Pick<FAQ, 'question' | 'answer' | 'sort_order' | 'is_active'>
@@ -23,12 +24,16 @@ const labelClass = 'block text-sm font-medium text-navy-dark'
 const primaryButtonClass = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-green-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-green-secondary disabled:cursor-not-allowed disabled:opacity-60'
 const secondaryButtonClass = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-silver bg-white px-4 py-2.5 text-sm font-medium text-navy-dark transition hover:border-green-primary hover:text-green-primary'
 
-async function sendContentRequest(method: 'POST' | 'PATCH' | 'DELETE', body: unknown) {
-  const response = await fetch('/api/admin/content', {
+async function sendContentRequest(
+  method: 'POST' | 'PATCH' | 'DELETE',
+  body: unknown,
+  successMessage: AdminToastMessage
+) {
+  const response = await fetchAdminMutation('/api/admin/content', {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  })
+  }, successMessage)
   const result = await response.json() as { error?: string; item?: FAQ | Testimonial }
   if (!response.ok) throw new Error(result.error || 'Could not save your changes.')
   return result
@@ -273,7 +278,10 @@ export default function ContentEditor({
     const editing = editingFaq
     const result = await sendContentRequest(editing ? 'PATCH' : 'POST', editing
       ? { type: 'faq', id: editing.id, data: fields }
-      : { type: 'faq', data: fields })
+      : { type: 'faq', data: fields }, {
+      title: editing ? 'FAQ updated' : 'FAQ added',
+      description: `Question: ${fields.question}`,
+    })
     const item = result.item as FAQ
     setFaqs((current) => editing
       ? current.map((faq) => faq.id === item.id ? item : faq).sort((a, b) => a.sort_order - b.sort_order)
@@ -286,7 +294,10 @@ export default function ContentEditor({
     const editing = editingTestimonial
     const result = await sendContentRequest(editing ? 'PATCH' : 'POST', editing
       ? { type: 'testimonial', id: editing.id, data: fields }
-      : { type: 'testimonial', data: fields })
+      : { type: 'testimonial', data: fields }, {
+      title: editing ? 'Review updated' : 'Review added',
+      description: `Review by ${fields.name} was ${editing ? 'updated' : 'added'}.`,
+    })
     const item = result.item as Testimonial
     setTestimonials((current) => editing
       ? current.map((review) => review.id === item.id ? item : review)
@@ -300,6 +311,9 @@ export default function ContentEditor({
       type: 'faq',
       id: faq.id,
       data: { question: faq.question, answer: faq.answer, sort_order: faq.sort_order, is_active: !faq.is_active },
+    }, {
+      title: faq.is_active ? 'FAQ hidden' : 'FAQ published',
+      description: faq.is_active ? 'This FAQ is no longer visible on the website.' : 'This FAQ is now visible on the website.',
     })
     const item = result.item as FAQ
     setFaqs((current) => current.map((entry) => entry.id === item.id ? item : entry))
@@ -317,13 +331,19 @@ export default function ContentEditor({
         is_active: !review.is_active,
         is_demo: review.is_demo,
       },
+    }, {
+      title: review.is_active ? 'Review hidden' : 'Review published',
+      description: review.is_active ? 'This review is no longer visible on the website.' : 'This review is now visible on the website.',
     })
     const item = result.item as Testimonial
     setTestimonials((current) => current.map((entry) => entry.id === item.id ? item : entry))
   }, review.is_active ? 'Review hidden from the website.' : 'Review published to the website.')
 
   const deleteContent = (type: 'faq' | 'testimonial', id: string) => run(async () => {
-    await sendContentRequest('DELETE', { type, id })
+    await sendContentRequest('DELETE', { type, id }, {
+      title: type === 'faq' ? 'FAQ deleted' : 'Review deleted',
+      description: type === 'faq' ? 'The FAQ was removed from the website.' : 'The review was removed from the website.',
+    })
     if (type === 'faq') setFaqs((current) => current.filter((entry) => entry.id !== id))
     else setTestimonials((current) => current.filter((entry) => entry.id !== id))
     setDeleteTarget(null)
@@ -396,7 +416,10 @@ export default function ContentEditor({
           onSubmit={(event) => {
             event.preventDefault()
             void run(async () => {
-              await sendContentRequest('PATCH', { type: 'contact', data: contact })
+              await sendContentRequest('PATCH', { type: 'contact', data: contact }, {
+                title: 'Contact page updated',
+                description: 'Public contact page details were saved.',
+              })
             }, 'Contact page saved successfully.')
           }}
         >

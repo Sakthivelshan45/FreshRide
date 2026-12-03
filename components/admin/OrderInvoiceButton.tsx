@@ -3,12 +3,15 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { FileText, LoaderCircle } from 'lucide-react'
+import { fetchAdminMutation } from '@/lib/admin/admin-toast'
 
 export default function OrderInvoiceButton({
   orderId,
+  orderNumber,
   fulfillmentStatus,
 }: {
   orderId: string
+  orderNumber: string
   fulfillmentStatus: string
 }) {
   const [loading, setLoading] = useState(false)
@@ -20,10 +23,13 @@ export default function OrderInvoiceButton({
     setLoading(true)
     setError('')
     try {
-      const response = await fetch('/api/admin/invoices', {
+      const response = await fetchAdminMutation('/api/admin/invoices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ order_id: orderId }),
+      }, {
+        title: 'GST invoice ready',
+        description: `The invoice for order #${orderNumber} is ready to open.`,
       })
       const result = await response.json() as { invoice_id?: string; invoice_number?: string; error?: string }
       if (!response.ok || !result.invoice_id || !result.invoice_number) {
