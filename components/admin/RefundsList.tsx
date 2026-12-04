@@ -156,9 +156,11 @@ export default function RefundsList({ owner }: { owner: boolean }) {
         <EmptyState title="No refund requests" description="Customer return requests and paid order cancellations will appear here." />
       ) : (
         <>
+          <p className="text-xs text-slate-500" aria-live="polite">{refunds.length} {refunds.length === 1 ? 'refund record' : 'refund records'}</p>
           <div className="space-y-3 lg:hidden">
-            {refunds.map((refund) => (
+            {refunds.map((refund, index) => (
               <article key={refund.id} className="min-w-0 overflow-hidden rounded-xl border border-[#E2E9E4] bg-white p-4 shadow-[0_1px_2px_rgba(20,50,35,0.04)]">
+                <p className="mb-2 text-[11px] font-medium tabular-nums text-slate-500">Record {index + 1} of {refunds.length}</p>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="break-all text-sm font-semibold text-[#183628]">#{refund.order?.order_number ?? 'Unknown'}</p>
@@ -214,6 +216,7 @@ export default function RefundsList({ owner }: { owner: boolean }) {
                 <caption className="sr-only">Refund requests</caption>
                 <thead className="bg-[#F5F8F5] text-xs font-semibold uppercase tracking-wide text-slate-600">
                   <tr>
+                    <th scope="col" className="w-12 px-3 py-3 text-right">#</th>
                     <th scope="col" className="w-44 px-3 py-3">Order</th>
                     <th scope="col" className="w-44 px-3 py-3">Customer</th>
                     <th scope="col" className="w-24 px-3 py-3">Payment</th>
@@ -228,8 +231,9 @@ export default function RefundsList({ owner }: { owner: boolean }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E8EEE9]">
-                  {refunds.map((refund) => (
+                  {refunds.map((refund, index) => (
                     <tr key={refund.id} className="align-top text-[#183628]">
+                      <td className="px-3 py-3 text-right text-xs tabular-nums text-slate-500">{index + 1}</td>
                       <td className="break-all px-3 py-3 font-medium">#{refund.order?.order_number ?? 'Unknown'}</td>
                       <td className="break-words px-3 py-3">{refund.order?.customer_name ?? 'Customer unavailable'}</td>
                       <td className="px-3 py-3 uppercase">{refund.order?.payment_method ?? '—'}</td>

@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { adminProductSchema } from '@/lib/validations/schemas'
 import { z } from 'zod'
+import { STOCK_ADJUSTMENT_REASONS } from '@/lib/inventory/constants'
 
 const productIdSchema = z.string().guid()
 const productVisibilitySchema = z.object({ is_active: z.boolean() }).strict()
@@ -85,7 +86,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     )
   }
 
-  const { name, slug, short_description, description, category, feature_tags, is_active, price, compare_price, stock, low_stock_threshold, hsn_code, gst_rate_percent, image_url, images } = parsed.data
+  const { name, slug, short_description, description, category, feature_tags, product_content, is_active, price, compare_price, stock, low_stock_threshold, hsn_code, gst_rate_percent, image_url, images } = parsed.data
 
   let currentImages: { id: string }[] = []
   if (images !== undefined) {
@@ -119,6 +120,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       description,
       category,
       feature_tags,
+      product_content: product_content ?? null,
       is_active,
       hsn_code,
       gst_rate_bps: gst_rate_percent === null ? null : Math.round(gst_rate_percent * 100),
@@ -133,7 +135,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { data: variant, error: variantLookupError } = await supabaseAdmin
     .from('product_variants')
-    .select('id')
+    .select('id, stock')
     .eq('product_id', parsedId.data)
     .limit(1)
     .maybeSingle()
@@ -145,27 +147,58 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (variant) {
     const { error: variantError } = await supabaseAdmin
       .from('product_variants')
-      .update({ price, compare_price, stock, low_stock_threshold, is_active })
+      .update({ price, compare_price, low_stock_threshold, is_active })
       .eq('id', variant.id)
     if (variantError) {
       console.error('Product variant update failed:', variantError)
       return NextResponse.json({ error: 'Could not update product variant.' }, { status: 500 })
     }
+
+    const stockDelta = stock - variant.stock
+    if (stockDelta !== 0) {
+      const { error: stockError } = await supabase.rpc('adjust_stock', {
+        p_variant_id: variant.id,
+        p_delta: stockDelta,
+        p_reason: STOCK_ADJUSTMENT_REASONS.correction,
+        p_note: 'Stock updated from product editor',
+        p_order_id: null,
+      })
+      if (stockError) {
+        if (stockError.message.startsWith('Only ')) {
+          return NextResponse.json({ error: stockError.message }, { status: 409 })
+        }
+        console.error('Product stock adjustment failed:', stockError)
+        return NextResponse.json({ error: 'Could not adjust product stock.' }, { status: 500 })
+      }
+    }
   } else {
-    const { error: variantError } = await supabaseAdmin.from('product_variants').insert({
+    const { data: newVariant, error: variantError } = await supabaseAdmin.from('product_variants').insert({
       product_id: parsedId.data,
       name: 'Single Unit',
       price,
       compare_price,
-      stock,
       low_stock_threshold,
       pack_quantity: 1,
       is_active,
       sort_order: 1,
-    })
-    if (variantError) {
+    }).select('id').single()
+    if (variantError || !newVariant) {
       console.error('Product variant insert failed:', variantError)
       return NextResponse.json({ error: 'Could not create product variant.' }, { status: 500 })
+    }
+
+    if (stock > 0) {
+      const { error: stockError } = await supabase.rpc('adjust_stock', {
+        p_variant_id: newVariant.id,
+        p_delta: stock,
+        p_reason: STOCK_ADJUSTMENT_REASONS.restock,
+        p_note: 'Initial stock entered in product editor',
+        p_order_id: null,
+      })
+      if (stockError) {
+        console.error('Initial product stock adjustment failed:', stockError)
+        return NextResponse.json({ error: 'Product was updated, but its initial stock could not be recorded.' }, { status: 500 })
+      }
     }
   }
 
@@ -313,7 +346,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     console.error('Product delete failed:', error)
     if (error.code === '23503') {
       return NextResponse.json(
-        { error: 'This product is linked to existing orders. Apply the latest Supabase migration and try again.' },
+        { error: 'This product has stock history or is linked to existing orders, so it cannot be deleted. Deactivate it instead.' },
         { status: 409 }
       )
     }

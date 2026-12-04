@@ -21,6 +21,7 @@ export interface Database {
           updated_at: string
           category: string | null
           feature_tags: string[]
+          product_content: Json | null
           hsn_code: string | null
           gst_rate_bps: number | null
         }
@@ -35,6 +36,7 @@ export interface Database {
           updated_at?: string
           category?: string | null
           feature_tags?: string[]
+          product_content?: Json | null
           hsn_code?: string | null
           gst_rate_bps?: number | null
         }
@@ -108,6 +110,22 @@ export interface Database {
             referencedColumns: ['id']
           },
         ]
+      }
+      service_pincodes: {
+        Row: {
+          pincode: string
+          min_days: number
+          max_days: number
+          active: boolean
+        }
+        Insert: {
+          pincode: string
+          min_days: number
+          max_days: number
+          active?: boolean
+        }
+        Update: Partial<Database['public']['Tables']['service_pincodes']['Insert']>
+        Relationships: []
       }
       profiles: {
         Row: {
@@ -579,6 +597,56 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['admin_activity_log']['Insert']>
         Relationships: []
       }
+      stock_movements: {
+        Row: {
+          id: string
+          variant_id: string
+          delta: number
+          qty_before: number
+          qty_after: number
+          reason: 'opening_balance' | 'restock' | 'damaged' | 'returned' | 'correction' | 'sample' | 'order_confirmed' | 'order_cancelled' | 'return_restocked'
+          note: string | null
+          order_id: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          variant_id: string
+          delta: number
+          qty_before: number
+          qty_after: number
+          reason: Database['public']['Tables']['stock_movements']['Row']['reason']
+          note?: string | null
+          order_id?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: Partial<Omit<Database['public']['Tables']['stock_movements']['Insert'], 'id' | 'variant_id'>>
+        Relationships: [
+          {
+            foreignKeyName: 'stock_movements_variant_id_fkey'
+            columns: ['variant_id']
+            isOneToOne: false
+            referencedRelation: 'product_variants'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'stock_movements_order_id_fkey'
+            columns: ['order_id']
+            isOneToOne: false
+            referencedRelation: 'orders'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'stock_movements_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       admin_notifications: {
         Row: {
           id: number
@@ -659,7 +727,62 @@ export interface Database {
         Relationships: []
       }
     }
-    Views: Record<string, never>
+    Views: {
+      admin_inventory_variant_stock: {
+        Row: {
+          variant_id: string
+          product_id: string
+          product_name: string
+          variant_name: string
+          sku: string | null
+          image_url: string | null
+          price: number
+          stock_updated_at: string
+          available: number
+          committed: number
+          on_hand: number
+          pending_demand: number
+          reorder_at: number
+          status: 'out' | 'low' | 'in_stock'
+          pending_demand_warning: boolean
+        }
+        Relationships: []
+      }
+      admin_inventory_daily_movements: {
+        Row: {
+          movement_date: string
+          movement_count: number
+          units_moved: number
+          net_change: number
+        }
+        Relationships: []
+      }
+      admin_inventory_top_movers_30d: {
+        Row: {
+          variant_id: string
+          product_id: string
+          product_name: string
+          variant_name: string
+          sku: string | null
+          units_moved: number
+        }
+        Relationships: []
+      }
+      admin_inventory_unrestored_cancellations: {
+        Row: {
+          order_id: string
+          order_number: string
+          customer_name: string
+          cancelled_at: string
+          variant_id: string | null
+          product_name: string
+          variant_name: string
+          sku: string | null
+          quantity: number
+        }
+        Relationships: []
+      }
+    }
     Functions: {
       current_admin_role: {
         Args: Record<string, never>
@@ -667,6 +790,24 @@ export interface Database {
       }
       confirm_order_and_decrement_stock: {
         Args: { p_order_id: string; p_actor_id: string }
+        Returns: string
+      }
+      adjust_stock: {
+        Args: {
+          p_variant_id: string
+          p_delta: number
+          p_reason: 'restock' | 'damaged' | 'returned' | 'correction' | 'sample'
+          p_note?: string | null
+          p_order_id?: string | null
+        }
+        Returns: number
+      }
+      consume_service_pincode_lookup: {
+        Args: { p_identifier: string }
+        Returns: boolean
+      }
+      approve_cancellation_and_restore_stock: {
+        Args: { p_refund_id: string; p_admin_id: string }
         Returns: string
       }
       change_admin_account: {
@@ -738,7 +879,7 @@ export interface Database {
         Returns: string
       }
       cancel_order_and_request_refund: {
-        Args: { p_order_id: string; p_customer_id: string }
+        Args: { p_order_id: string; p_customer_id: string; p_reason?: string | null }
         Returns: { refund_id: string | null }[]
       }
       complete_refund_without_credit_note: {
@@ -760,6 +901,7 @@ export type Cart = Database['public']['Tables']['carts']['Row']
 export type CartItem = Database['public']['Tables']['cart_items']['Row']
 export type Order = Database['public']['Tables']['orders']['Row']
 export type OrderItem = Database['public']['Tables']['order_items']['Row']
+export type StockMovement = Database['public']['Tables']['stock_movements']['Row']
 export type Payment = Database['public']['Tables']['payments']['Row']
 export type BusinessEnquiry = Database['public']['Tables']['business_enquiries']['Row']
 export type Testimonial = Database['public']['Tables']['testimonials']['Row']

@@ -45,6 +45,10 @@ Edit `.env.local`:
 | `RESEND_API_KEY` | Resend Dashboard → API Keys (server-side only; required to send B2B quotes) |
 | `RESEND_FROM_EMAIL` | Sender address on a domain verified in Resend |
 
+### Supabase authentication redirects
+
+In Supabase Authentication → URL Configuration, set the production Site URL and allow the exact `/auth/confirm` callback URLs for each environment. Password recovery uses `/auth/confirm?next=%2Faccount%2Fupdate-password`; email confirmation uses `/auth/confirm`. Add the localhost origins you use (port `3000` or `3001`) and the production origin, including `www` if it is served separately. Also ensure Supabase has email delivery configured for the password reset template.
+
 ---
 
 ## Tech Stack

@@ -79,7 +79,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const adminRole: AdminRole = profile.admin_role ?? 'owner'
 
   return (
-    <div className="min-h-screen bg-[#F6F8F6] font-sans">
+    <div className="min-h-screen bg-[#F4F7F5] font-sans">
       <AdminSidebar
         role={adminRole}
         pendingOrders={pendingResult.count ?? 0}

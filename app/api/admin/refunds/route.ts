@@ -173,56 +173,55 @@ export async function PATCH(request: Request) {
     if (refund.status !== 'requested') {
       return NextResponse.json({ error: 'This refund request can no longer be changed.' }, { status: 409 })
     }
+    let updated: { id: string; status: string } | null = null
     if (parsed.data.status === 'approved' && refund.refund_type === 'cancellation') {
-      const { data: cancellationOrder, error: cancellationOrderError } = await supabaseAdmin
-        .from('orders')
-        .select('id, payment_method, status, razorpay_payment_id, fulfillment_status')
-        .eq('id', refund.order_id)
+      const { data: approvalStatus, error: approvalError } = await supabaseAdmin.rpc(
+        'approve_cancellation_and_restore_stock',
+        { p_refund_id: refund.id, p_admin_id: access.userId }
+      )
+      if (approvalError) {
+        if (approvalError.message.includes('Only active admins')) {
+          return NextResponse.json({ error: approvalError.message }, { status: 403 })
+        }
+        if (
+          approvalError.message.includes('This refund request can no longer be changed') ||
+          approvalError.message.includes('This refund request is not a cancellation') ||
+          approvalError.message.includes('This order can no longer be cancelled')
+        ) {
+          return NextResponse.json({ error: approvalError.message }, { status: 409 })
+        }
+        console.error('Cancellation approval and stock restoration failed:', approvalError)
+        return NextResponse.json({ error: 'Could not approve this cancellation request.' }, { status: 500 })
+      }
+      if (approvalStatus !== 'approved') {
+        console.error('Cancellation approval returned an unexpected result:', approvalStatus)
+        return NextResponse.json({ error: 'Could not approve this cancellation request.' }, { status: 500 })
+      }
+      updated = { id: refund.id, status: approvalStatus }
+    } else {
+      const { data: changedRefund, error: updateError } = await supabaseAdmin
+        .from('refunds')
+        .update({
+          status: parsed.data.status,
+          approved_by: parsed.data.status === 'approved' ? access.userId : null,
+          rejected_by: parsed.data.status === 'rejected' ? access.userId : null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', refund.id)
+        .eq('status', refund.status)
+        .select('id, status')
         .maybeSingle()
-      if (cancellationOrderError) {
-        console.error('Cancellation order lookup failed:', cancellationOrderError)
-        return NextResponse.json({ error: 'Could not verify this cancellation request.' }, { status: 500 })
+      if (updateError) {
+        console.error('Refund status update failed:', updateError)
+        return NextResponse.json({ error: 'Could not update this refund request.' }, { status: 500 })
       }
-      if (
-        !cancellationOrder ||
-        cancellationOrder.payment_method !== 'razorpay' ||
-        cancellationOrder.fulfillment_status === 'shipped' ||
-        cancellationOrder.fulfillment_status === 'delivered' ||
-        cancellationOrder.fulfillment_status === 'cancelled' ||
-        cancellationOrder.status !== 'paid' ||
-        !cancellationOrder.razorpay_payment_id
-      ) {
-        return NextResponse.json({ error: 'This order can no longer be cancelled.' }, { status: 409 })
-      }
+      if (!changedRefund) return NextResponse.json({ error: 'This refund request changed. Refresh and try again.' }, { status: 409 })
+      updated = changedRefund
     }
-    const { data: updated, error: updateError } = await supabaseAdmin
-      .from('refunds')
-      .update({
-        status: parsed.data.status,
-        approved_by: parsed.data.status === 'approved' ? access.userId : null,
-        rejected_by: parsed.data.status === 'rejected' ? access.userId : null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', refund.id)
-      .eq('status', refund.status)
-      .select('id, status')
-      .maybeSingle()
-    if (updateError) {
-      console.error('Refund status update failed:', updateError)
-      return NextResponse.json({ error: 'Could not update this refund request.' }, { status: 500 })
-    }
-    if (!updated) return NextResponse.json({ error: 'This refund request changed. Refresh and try again.' }, { status: 409 })
 
-    if (parsed.data.status === 'approved' && refund.refund_type === 'cancellation') {
-      const { error: cancellationUpdateError } = await supabaseAdmin
-        .from('orders')
-        .update({ fulfillment_status: 'cancelled', updated_at: new Date().toISOString() })
-        .eq('id', refund.order_id)
-        .in('fulfillment_status', ['pending', 'confirmed', 'processing'])
-      if (cancellationUpdateError) {
-        console.error('Approved cancellation order update failed:', cancellationUpdateError)
-        return NextResponse.json({ error: 'Refund approved, but the order could not be cancelled. Refresh and retry.' }, { status: 500 })
-      }
+    if (!updated) {
+      console.error('Refund status change returned no updated request.')
+      return NextResponse.json({ error: 'Could not update this refund request.' }, { status: 500 })
     }
 
     const { error: activityError } = await supabaseAdmin.from('admin_activity_log').insert({

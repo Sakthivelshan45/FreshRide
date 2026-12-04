@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { adminProductSchema } from '@/lib/validations/schemas'
+import { STOCK_ADJUSTMENT_REASONS } from '@/lib/inventory/constants'
 
 // POST /api/admin/products — create new product
 export async function POST(req: Request) {
@@ -24,12 +25,18 @@ export async function POST(req: Request) {
   const parsed = adminProductSchema.safeParse(body)
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'Invalid product data.', details: parsed.error.flatten().fieldErrors },
+      {
+        error: 'Invalid product data.',
+        details: parsed.error.issues.map((issue) => ({
+          field: issue.path.map(String).join('.') || 'product',
+          message: issue.message,
+        })),
+      },
       { status: 400 }
     )
   }
 
-  const { name, slug, short_description, description, category, feature_tags, is_active, price, compare_price, stock, low_stock_threshold, hsn_code, gst_rate_percent, image_url, images } = parsed.data
+  const { name, slug, short_description, description, category, feature_tags, product_content, is_active, price, compare_price, stock, low_stock_threshold, hsn_code, gst_rate_percent, image_url, images } = parsed.data
 
   const { data: product, error: productError } = await supabaseAdmin
     .from('products')
@@ -40,6 +47,7 @@ export async function POST(req: Request) {
       description,
       category,
       feature_tags: feature_tags ?? [],
+      product_content: product_content ?? null,
       is_active,
       hsn_code,
       gst_rate_bps: gst_rate_percent === null ? null : Math.round(gst_rate_percent * 100),
@@ -52,20 +60,33 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Could not create product.' }, { status: 500 })
   }
 
-  const { error: variantError } = await supabaseAdmin.from('product_variants').insert({
+  const { data: variant, error: variantError } = await supabaseAdmin.from('product_variants').insert({
     product_id: product.id,
     name: 'Single Unit',
     price,
     compare_price,
-    stock,
     low_stock_threshold,
     pack_quantity: 1,
     is_active,
     sort_order: 1,
-  })
-  if (variantError) {
+  }).select('id').single()
+  if (variantError || !variant) {
     console.error('Product variant insert failed:', variantError)
     return NextResponse.json({ error: 'Product was created, but its variant could not be saved.' }, { status: 500 })
+  }
+
+  if (stock > 0) {
+    const { error: stockError } = await supabase.rpc('adjust_stock', {
+      p_variant_id: variant.id,
+      p_delta: stock,
+      p_reason: STOCK_ADJUSTMENT_REASONS.restock,
+      p_note: 'Initial stock entered in product editor',
+      p_order_id: null,
+    })
+    if (stockError) {
+      console.error('Initial product stock adjustment failed:', stockError)
+      return NextResponse.json({ error: 'Product was created, but its initial stock could not be recorded.' }, { status: 500 })
+    }
   }
 
   const imagesToCreate = images ?? (image_url ? [{ url: image_url }] : [])

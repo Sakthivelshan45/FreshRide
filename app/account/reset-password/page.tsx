@@ -15,12 +15,20 @@ export default function ResetPasswordPage() {
     e.preventDefault()
     setLoading(true)
     setError('')
-    const supabase = createClient()
-    const { error: err } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/account/update-password`,
-    })
-    if (err) { setError(err.message); setLoading(false) }
-    else setSent(true)
+    try {
+      const supabase = createClient()
+      const redirectUrl = new URL('/auth/confirm', window.location.origin)
+      redirectUrl.searchParams.set('next', '/account/update-password')
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: redirectUrl.toString(),
+      })
+      if (resetError) throw resetError
+      setSent(true)
+    } catch (resetError) {
+      setError(resetError instanceof Error ? resetError.message : 'Could not send a password reset email. Please try again.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -37,7 +45,9 @@ export default function ResetPasswordPage() {
             <div className="text-center">
               <p className="text-green-primary text-2xl mb-3">✓</p>
               <p className="text-navy-dark font-medium mb-2">Email Sent!</p>
-              <p className="text-green-secondary text-sm">Check your inbox for a password reset link.</p>
+              <p role="status" className="text-green-secondary text-sm">
+                If an account exists for that email, password reset instructions will arrive shortly. Check your inbox and spam folder.
+              </p>
               <Link href="/account/login" className="btn-outline mt-6 text-sm">Back to Login</Link>
             </div>
           ) : (
@@ -45,7 +55,7 @@ export default function ResetPasswordPage() {
               <p className="text-sm text-green-secondary mb-4">Enter your email address and we will send you a password reset link.</p>
               <div>
                 <label className="block text-xs font-semibold text-navy-dark mb-1.5 uppercase tracking-wide">Email</label>
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} id="reset-email"
+                <input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} id="reset-email"
                   className="w-full border border-silver px-4 py-3 text-sm focus:outline-none focus:border-green-primary" required />
               </div>
               {error && <p className="text-red-500 text-sm">{error}</p>}

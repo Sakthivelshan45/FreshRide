@@ -1,162 +1,267 @@
-import { createClient } from '@/lib/supabase/server'
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
 import Navbar from '@/components/layout/Navbar'
 import Footer from '@/components/layout/Footer'
-import AddToCartSection from '@/components/products/AddToCartSection'
-import ProductImageGallery from '@/components/products/ProductImageGallery'
-import { Tag, ArrowLeft } from 'lucide-react'
+import ProductDetailClient, {
+  type ProductDetailData,
+  type RelatedProductData,
+} from '@/components/products/ProductDetailClient'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
+import { productContentSchema } from '@/lib/validations/schemas'
 
 type Props = {
   params: Promise<{ slug: string }>
 }
 
-export async function generateMetadata({ params }: Props) {
-  const { slug } = await params
-  const supabase = await createClient()
-  const { data: product } = await supabase
-    .from('products')
-    .select('name, short_description, description')
-    .eq('slug', slug)
-    .eq('is_active', true)
-    .single()
+function serializeJsonLd(value: unknown) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+}
 
-  if (!product) return { title: 'Product Not Found | Fresh Ride' }
-  const p = product as { name: string; short_description: string | null; description: string | null }
-  return {
-    title: `${p.name} | Butterfly Fresh Ride`,
-    description: p.short_description || p.description || '',
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug } = await params
+  try {
+    const supabase = await createClient()
+    const { data: product, error } = await supabase
+      .from('products')
+      .select('name, short_description, description, product_images(url, alt, is_primary)')
+      .eq('slug', slug)
+      .eq('is_active', true)
+      .maybeSingle()
+
+    if (error) {
+      console.error('Product metadata lookup failed:', error)
+      return { title: 'Product details unavailable' }
+    }
+    if (!product) return { title: 'Product Not Found' }
+
+    const description = product.short_description || product.description || ''
+    const primaryImage = product.product_images.find((image) => image.is_primary) ?? product.product_images[0]
+    const canonical = `/products/${encodeURIComponent(slug)}`
+
+    return {
+      title: product.name,
+      description,
+      alternates: { canonical },
+      openGraph: {
+        type: 'website',
+        title: `${product.name} | Butterfly Fresh Ride`,
+        description,
+        url: canonical,
+        images: primaryImage ? [{ url: primaryImage.url, alt: primaryImage.alt || product.name }] : [],
+      },
+    }
+  } catch (error) {
+    console.error('Product metadata request failed:', error)
+    return { title: 'Product details unavailable' }
   }
+}
+
+function ProductUnavailable({ message }: { message: string }) {
+  return (
+    <>
+      <Navbar />
+      <main className="min-h-[60vh] bg-light-bg px-4 pb-16 pt-28">
+        <div className="mx-auto max-w-2xl rounded-2xl border border-silver bg-white p-8 text-center sm:p-12">
+          <h1 className="font-serif text-2xl text-navy-dark">Product currently unavailable</h1>
+          <p className="mt-3 text-sm text-green-secondary" role="alert">{message}</p>
+        </div>
+      </main>
+      <Footer />
+    </>
+  )
 }
 
 export default async function ProductDetailPage({ params }: Props) {
   const { slug } = await params
-  const supabase = await createClient()
+  let product: ProductDetailData | null = null
 
-  const { data: product } = await supabase
-    .from('products')
-    .select(`
-      id,
-      name,
-      slug,
-      short_description,
-      description,
-      category,
-      feature_tags,
-      is_active,
-      product_images ( url, alt, is_primary, sort_order ),
-      product_variants ( id, name, price, compare_price, pack_quantity, stock, is_active, sort_order )
-    `)
-    .eq('slug', slug)
-    .eq('is_active', true)
-    .single()
+  try {
+    const supabase = await createClient()
+    const { data, error } = await supabase
+      .from('products')
+      .select(`
+        id,
+        name,
+        slug,
+        description,
+        short_description,
+        category,
+        feature_tags,
+        product_content,
+        product_images ( url, alt, is_primary, sort_order ),
+        product_variants (
+          id,
+          name,
+          price,
+          compare_price,
+          pack_quantity,
+          stock,
+          low_stock_threshold,
+          is_active,
+          sort_order
+        )
+      `)
+      .eq('slug', slug)
+      .eq('is_active', true)
+      .maybeSingle()
 
-  if (!product) notFound()
+    if (error) {
+      console.error('Product detail lookup failed:', error)
+      return <ProductUnavailable message="We could not load this product. Please try again later." />
+    }
+    if (!data) notFound()
 
-  const safeProduct = product as {
-    id: string
-    name: string
-    slug: string
-    short_description: string | null
-    description: string | null
-    category: string | null
-    feature_tags: string[] | null
-    is_active: boolean
-    product_images: { url: string; alt: string | null; is_primary: boolean; sort_order: number }[]
-    product_variants: { id: string; name: string; price: number; compare_price: number | null; pack_quantity: number; stock: number; is_active: boolean; sort_order: number }[]
+    const content = productContentSchema.safeParse(data.product_content)
+    if (!content.success && data.product_content !== null) {
+      console.error('Product content validation failed:', content.error.flatten().fieldErrors)
+    }
+
+    product = {
+      id: data.id,
+      name: data.name,
+      slug: data.slug,
+      description: data.description,
+      short_description: data.short_description,
+      category: data.category,
+      feature_tags: data.feature_tags ?? [],
+      product_content: content.success ? content.data : null,
+      images: (data.product_images ?? [])
+        .slice()
+        .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.sort_order - b.sort_order),
+      variants: (data.product_variants ?? [])
+        .filter((variant) => variant.is_active)
+        .sort((a, b) => a.sort_order - b.sort_order),
+    }
+  } catch (error) {
+    console.error('Product detail request failed:', error)
+    return <ProductUnavailable message="We could not load this product. Please try again later." />
   }
 
-  const images = safeProduct.product_images
-    .slice()
-    .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.sort_order - b.sort_order)
-  const primaryImage = images.find((i) => i.is_primary) ?? images[0]
-  const activeVariants = safeProduct.product_variants.filter((v) => v.is_active).sort((a, b) => a.sort_order - b.sort_order)
-  const lowestPrice = activeVariants.reduce((min, v) => (v.price < min ? v.price : min), Infinity)
-  const isPriceComing = lowestPrice === 0 || lowestPrice === Infinity
+  if (!product) return <ProductUnavailable message="We could not load this product. Please try again later." />
+
+  let relatedProducts: RelatedProductData[] = []
+  if (product.category) {
+    try {
+      const supabase = await createClient()
+      const { data, error } = await supabase
+        .from('products')
+        .select(`
+          id,
+          name,
+          slug,
+          product_images ( url, alt, is_primary, sort_order ),
+          product_variants ( price, pack_quantity, is_active, sort_order )
+        `)
+        .eq('is_active', true)
+        .eq('category', product.category)
+        .neq('id', product.id)
+        .limit(4)
+
+      if (error) {
+        console.error('Related products lookup failed:', error)
+      } else {
+        relatedProducts = (data ?? []).map((related) => ({
+          id: related.id,
+          name: related.name,
+          slug: related.slug,
+          images: (related.product_images ?? [])
+            .slice()
+            .sort((a, b) => Number(b.is_primary) - Number(a.is_primary) || a.sort_order - b.sort_order),
+          variants: related.product_variants ?? [],
+        }))
+      }
+    } catch (error) {
+      console.error('Related products request failed:', error)
+    }
+  }
+
+  let pincodeCheckerEnabled = false
+  let pincodeLookupUnavailable = false
+  try {
+    const supabaseAdmin = createAdminClient()
+    const { count, error } = await supabaseAdmin
+      .from('service_pincodes')
+      .select('pincode', { count: 'exact', head: true })
+      .eq('active', true)
+
+    if (error) {
+      console.error('Serviceable pincode availability check failed:', error)
+      pincodeLookupUnavailable = true
+    } else {
+      pincodeCheckerEnabled = (count ?? 0) > 0
+    }
+  } catch (error) {
+    console.error('Serviceable pincode availability request failed:', error)
+    pincodeLookupUnavailable = true
+  }
+
+  const siteOrigin = new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://butterflyfreshride.com').origin
+  const canonicalUrl = new URL(`/products/${encodeURIComponent(product.slug)}`, siteOrigin).toString()
+  const pricedVariants = product.variants.filter((variant) => variant.price > 0 && variant.pack_quantity > 0)
+  const productJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.name,
+    ...(product.short_description || product.description
+      ? { description: product.short_description || product.description }
+      : {}),
+    ...(product.images.length > 0
+      ? { image: product.images.map((image) => new URL(image.url, siteOrigin).toString()) }
+      : {}),
+    url: canonicalUrl,
+    ...(pricedVariants.length > 0
+      ? {
+          offers: pricedVariants.map((variant) => ({
+            '@type': 'Offer',
+            name: variant.name,
+            priceCurrency: 'INR',
+            price: variant.price.toFixed(2),
+            availability: variant.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+            url: canonicalUrl,
+            })),
+        }
+      : {}),
+  }
+  const productFaqs = product.product_content?.faqs ?? []
+  const faqJsonLd = productFaqs.length > 0
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: productFaqs.map((faq) => ({
+          '@type': 'Question',
+          name: faq.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: faq.answer,
+          },
+        })),
+      }
+    : null
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd) }}
+      />
+      {faqJsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(faqJsonLd) }}
+        />
+      )}
       <Navbar />
-      <main className="pt-24 min-h-screen bg-light-bg">
-        <div className="container-wide section-padding">
-          {/* Back link */}
-          <Link
-            href="/products"
-            className="inline-flex items-center gap-2 text-sm text-green-secondary hover:text-green-primary transition-colors mb-8"
-          >
-            <ArrowLeft size={16} />
-            Back to All Products
-          </Link>
-
-          <div className="grid lg:grid-cols-2 gap-12 items-start">
-            <ProductImageGallery images={images} productName={safeProduct.name} />
-
-            {/* Details */}
-            <div className="space-y-6">
-              {safeProduct.category && (
-                <span className="text-[11px] text-green-secondary tracking-widest uppercase">{safeProduct.category}</span>
-              )}
-              <h1 className="font-serif text-3xl sm:text-4xl text-navy-dark leading-tight">
-                {safeProduct.name}
-              </h1>
-
-              {/* Price */}
-              {isPriceComing ? (
-                <div className="inline-block bg-gold-accent text-white text-xs font-bold tracking-wide px-4 py-2 uppercase">
-                  Price Coming Soon
-                </div>
-              ) : (
-                <p className="text-2xl font-bold text-navy-dark">
-                  ₹{lowestPrice.toLocaleString('en-IN')}
-                </p>
-              )}
-
-              {/* Short description */}
-              {safeProduct.short_description && (
-                <p className="text-green-secondary text-sm leading-relaxed border-l-2 border-green-primary pl-4">
-                  {safeProduct.short_description}
-                </p>
-              )}
-
-              {/* Long description */}
-              {safeProduct.description && (
-                <div className="prose prose-sm max-w-none text-navy-dark">
-                  <p className="whitespace-pre-line text-sm leading-relaxed">{safeProduct.description}</p>
-                </div>
-              )}
-
-              {/* Feature tags */}
-              {safeProduct.feature_tags && safeProduct.feature_tags.length > 0 && (
-                <div>
-                  <p className="text-xs font-semibold text-navy-dark uppercase tracking-widest mb-2">Features</p>
-                  <div className="flex flex-wrap gap-2">
-                    {safeProduct.feature_tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="inline-flex items-center gap-1 text-xs bg-white text-green-primary px-3 py-1 border border-green-primary"
-                      >
-                        <Tag size={10} />
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Add to cart section */}
-              <AddToCartSection
-                product={{
-                  id: safeProduct.id,
-                  name: safeProduct.name,
-                  slug: safeProduct.slug,
-                  image: primaryImage?.url ?? '',
-                }}
-                variants={activeVariants}
-                isPriceComing={isPriceComing}
-              />
-            </div>
-          </div>
-        </div>
+      <main className="min-h-screen pt-20">
+        <ProductDetailClient
+          product={product}
+          relatedProducts={relatedProducts}
+          pincodeCheckerEnabled={pincodeCheckerEnabled}
+          pincodeLookupUnavailable={pincodeLookupUnavailable}
+        />
       </main>
       <Footer />
     </>

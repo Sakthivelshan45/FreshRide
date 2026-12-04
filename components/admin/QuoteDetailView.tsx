@@ -145,9 +145,11 @@ export default function QuoteDetailView({
         </section>
 
         <div className="mt-6 overflow-x-auto">
+          <p className="mb-2 text-xs text-slate-500">{snapshot.items.length} {snapshot.items.length === 1 ? 'line item' : 'line items'}</p>
           <table className="w-full min-w-[620px] border-collapse text-left text-sm">
             <thead className="bg-[#1F4D3A] text-white">
               <tr>
+                <th scope="col" className="px-3 py-3">#</th>
                 <th scope="col" className="rounded-l-lg px-3 py-3">Product / service</th>
                 <th scope="col" className="px-3 py-3 text-right">Qty</th>
                 <th scope="col" className="px-3 py-3 text-right">Unit price</th>
@@ -159,6 +161,7 @@ export default function QuoteDetailView({
             <tbody className="divide-y divide-[#E8EEE9]">
               {snapshot.items.map((item, index) => (
                 <tr key={`${item.description}-${index}`} className="text-[#183628]">
+                  <td className="px-3 py-3 tabular-nums text-slate-500">{index + 1}</td>
                   <td className="px-3 py-3 font-medium">{item.description}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{item.quantity.toLocaleString('en-IN')}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{formatQuoteMoney(item.unit_price_paise)}</td>

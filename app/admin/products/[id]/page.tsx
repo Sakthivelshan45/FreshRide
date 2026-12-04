@@ -23,7 +23,7 @@ export default async function EditProductPage({ params }: Props) {
     <div className="p-8 max-w-3xl">
       <h1 className="font-serif text-3xl text-navy-dark mb-2">Edit Product</h1>
       <p className="text-green-secondary text-sm mb-8">Update product details, pricing and status.</p>
-      <ProductForm product={product as any} />
+      <ProductForm product={product} />
     </div>
   )
 }

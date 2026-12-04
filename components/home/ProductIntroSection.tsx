@@ -336,7 +336,7 @@
 //                 <ShoppingBag size={16} />SHOP NOW
 //               </Link>
 //               <Link
-//                 href="/product/fresh-ride-kit#specifications"
+//                 href="/products/fresh-ride-kit#specifications"
 //                 className="inline-flex w-full sm:w-auto justify-center items-center gap-2 px-6 py-3 border border-white/70 text-white text-sm font-semibold tracking-wider uppercase hover:bg-white hover:text-black transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
 //               >
 //                 Product Specifications <ArrowRight size={15} />
@@ -1052,7 +1052,7 @@ const ChapterScene = memo(function ChapterScene({
                 <ShoppingBag size={16} />SHOP NOW
               </Link>
               <Link
-                href="/product/fresh-ride-kit#specifications"
+                href="/products/fresh-ride-kit#specifications"
                 className="inline-flex w-full sm:w-auto justify-center items-center gap-2 px-6 py-3 border border-white/70 text-white text-sm font-semibold tracking-wider uppercase hover:bg-white hover:text-black transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
               >
                 Product Specifications <ArrowRight size={15} />

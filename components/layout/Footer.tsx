@@ -24,10 +24,10 @@ const businessStops = [
 ]
 
 const productLinks = [
-  { href: '/product/fresh-ride-kit', label: 'Fresh Ride Kit (3-Piece)' },
+  { href: '/products/fresh-ride-kit', label: 'Fresh Ride Kit (3-Piece)' },
   { href: '/products', label: 'All Products' },
   { href: '/shop', label: 'Shop All Packs' },
-  { href: '/product/fresh-ride-kit#specifications', label: 'Product Specifications' },
+  { href: '/products/fresh-ride-kit#specifications', label: 'Product Specifications' },
   { href: '/business', label: 'Bulk & Wholesale Orders' },
 ]
 

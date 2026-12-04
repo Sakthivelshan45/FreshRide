@@ -77,9 +77,8 @@ export default function OrderConfirmationPage({ params }: { params: Promise<{ id
                 </div>
                 <ul className="space-y-2 text-sm text-green-secondary">
                   <li>✓ You will receive an order confirmation email shortly.</li>
-                  <li>✓ Our team will process your order within 1 business day.</li>
+                  <li>✓ Our team will process your order and update you when tracking is available.</li>
                   <li>✓ You will receive tracking details once your order is dispatched.</li>
-                  <li>✓ Estimated delivery: 3–7 business days.</li>
                 </ul>
               </div>
 

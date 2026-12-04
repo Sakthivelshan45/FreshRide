@@ -161,7 +161,7 @@ function LineChart({
   }).format(value)
 
   return (
-    <section className="min-w-0 rounded-xl border border-[#E2E9E4] bg-white p-4 shadow-[0_1px_2px_rgba(20,50,35,0.04)] sm:p-5">
+    <section className="min-w-0 rounded-2xl border border-[#E2E9E4] bg-white p-4 shadow-[0_2px_12px_rgba(20,50,35,0.055)] sm:p-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="text-sm font-semibold text-[#183628]">{title}</h3>
@@ -418,6 +418,7 @@ export default function AdminDashboard({
             value={formatPrice(currentRevenue)}
             description="Paid order revenue"
             icon={CircleDollarSign}
+            accent="emerald"
             footer={<Trend current={currentRevenue} previous={previousRevenue} label="vs previous period" />}
           />
           <StatCard
@@ -425,6 +426,7 @@ export default function AdminDashboard({
             value={currentOrderCount.toLocaleString('en-IN')}
             description="Orders placed in selected period"
             icon={ShoppingBag}
+            accent="blue"
             footer={<Trend current={currentOrderCount} previous={previousOrderCount} label="vs previous period" />}
           />
           <StatCard
@@ -432,18 +434,21 @@ export default function AdminDashboard({
             value={pendingOrderCount.toLocaleString('en-IN')}
             description="Current fulfilment queue"
             icon={Clock3}
+            accent="amber"
           />
           <StatCard
             label="Active products"
             value={activeProductCount.toLocaleString('en-IN')}
             description="Currently published"
             icon={Package}
+            accent="violet"
           />
           <StatCard
             label="Low stock"
             value={lowStockProductCount.toLocaleString('en-IN')}
             description="Active products at or below their threshold"
             icon={AlertTriangle}
+            accent="rose"
             footer={<Link href="/admin/products" className="text-xs font-medium text-[#1F4D3A] underline-offset-2 hover:underline">Review stock levels</Link>}
           />
           <StatCard
@@ -451,6 +456,7 @@ export default function AdminDashboard({
             value={followUpsDueToday.toLocaleString('en-IN')}
             description="B2B enquiries with a follow-up date today"
             icon={CalendarDays}
+            accent="cyan"
             footer={<Link href="/admin/enquiries" className="text-xs font-medium text-[#1F4D3A] underline-offset-2 hover:underline">Review enquiries</Link>}
           />
         </section>
@@ -493,7 +499,7 @@ export default function AdminDashboard({
           </div>
         </section>
 
-        <section aria-labelledby="recent-orders-heading" className="mb-6 overflow-hidden rounded-xl border border-[#E2E9E4] bg-white shadow-[0_1px_2px_rgba(20,50,35,0.04)]">
+        <section aria-labelledby="recent-orders-heading" className="mb-6 overflow-hidden rounded-2xl border border-[#E2E9E4] bg-white shadow-[0_2px_12px_rgba(20,50,35,0.055)]">
           <div className="flex flex-col gap-4 border-b border-[#E8EEE9] p-4 sm:p-5 xl:flex-row xl:items-center xl:justify-between">
             <div>
               <h2 id="recent-orders-heading" className="text-lg font-semibold text-[#183628]">Recent orders</h2>
@@ -556,6 +562,7 @@ export default function AdminDashboard({
                 <table className="w-full min-w-[900px] text-sm">
                   <thead className="bg-[#F5F8F5] text-left text-xs font-medium text-slate-600">
                     <tr>
+                      <th scope="col" className="w-12 px-3 py-3 text-right">#</th>
                       <th scope="col" className="px-5 py-3">Order</th>
                       <th scope="col" className="px-5 py-3">Customer</th>
                       <th scope="col" className="px-5 py-3">Product</th>
@@ -566,8 +573,9 @@ export default function AdminDashboard({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E8EEE9]">
-                    {visibleOrders.map((order) => (
+                    {visibleOrders.map((order, index) => (
                       <tr key={order.id} className="hover:bg-[#F9FBF9]">
+                        <td className="px-3 py-3 text-right text-xs tabular-nums text-slate-500">{orderPage * ORDER_PAGE_SIZE + index + 1}</td>
                         <td className="px-5 py-3">
                           <span className="font-semibold text-[#183628]">{order.orderNumber}</span>
                           <time className="mt-1 block text-xs text-slate-500">{formatDate(order.createdAt)}</time>
@@ -602,8 +610,9 @@ export default function AdminDashboard({
               </div>
 
               <div className="divide-y divide-[#E8EEE9] md:hidden">
-                {visibleOrders.map((order) => (
+                {visibleOrders.map((order, index) => (
                   <article key={order.id} className="p-4">
+                    <p className="mb-2 text-[11px] font-medium tabular-nums text-slate-500">Record {orderPage * ORDER_PAGE_SIZE + index + 1} of {orderRows.length}</p>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-[#183628]">{order.orderNumber}</p>
@@ -654,7 +663,7 @@ export default function AdminDashboard({
           )}
         </section>
 
-        <section aria-labelledby="product-overview-heading" className="rounded-xl border border-[#E2E9E4] bg-white shadow-[0_1px_2px_rgba(20,50,35,0.04)]">
+        <section aria-labelledby="product-overview-heading" className="rounded-2xl border border-[#E2E9E4] bg-white shadow-[0_2px_12px_rgba(20,50,35,0.055)]">
           <div className="flex items-center justify-between gap-4 border-b border-[#E8EEE9] p-4 sm:p-5">
             <div>
               <h2 id="product-overview-heading" className="text-lg font-semibold text-[#183628]">Product overview</h2>

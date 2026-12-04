@@ -211,6 +211,7 @@ export default function PaymentsTable({
                 <table className="w-full min-w-[980px] text-sm">
                   <thead className="bg-[#EFF5F0] text-left text-xs font-semibold text-slate-600">
                     <tr>
+                      <th scope="col" className="w-12 px-3 py-3 text-right">#</th>
                       <th scope="col" className="px-5 py-3">Transaction</th>
                       <th scope="col" className="px-5 py-3">Order</th>
                       <th scope="col" className="px-5 py-3">Customer</th>
@@ -221,8 +222,9 @@ export default function PaymentsTable({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E8EEE9]">
-                    {payments.map((payment) => (
+                    {payments.map((payment, index) => (
                       <tr key={payment.id} className="transition-colors even:bg-[#FCFDFC] hover:bg-[#F1F7F2]">
+                        <td className="px-3 py-3 text-right text-xs tabular-nums text-slate-500">{(page - 1) * pageSize + index + 1}</td>
                         <td className="max-w-56 px-5 py-3">
                           <p className="truncate font-medium text-[#183628]" title={payment.transactionId || payment.razorpayOrderId || payment.id}>
                             {payment.transactionId || payment.razorpayOrderId || payment.id}
@@ -247,8 +249,9 @@ export default function PaymentsTable({
                 </table>
               </div>
               <div className="divide-y divide-[#E8EEE9] md:hidden">
-                {payments.map((payment) => (
+                {payments.map((payment, index) => (
                   <article key={payment.id} className={`border-l-4 bg-white p-4 ${mobileStatusBorder(payment.status)}`}>
+                    <p className="mb-2 text-[11px] font-medium tabular-nums text-slate-500">Record {(page - 1) * pageSize + index + 1} of {total}</p>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-[#183628]">{payment.transactionId || payment.razorpayOrderId || payment.id}</p>

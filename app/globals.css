@@ -27,6 +27,16 @@
   input, textarea, select {
     font-family: inherit;
   }
+  button, a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: #CFE3D5;
+    color: #183628;
+  }
 }
 
 @layer components {
@@ -154,5 +164,11 @@
 @media (prefers-reduced-motion: reduce) {
   .delete-product-dialog-enter {
     animation: none;
+  }
+
+  .pdp-scroll-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
   }
 }

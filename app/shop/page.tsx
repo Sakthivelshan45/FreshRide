@@ -10,51 +10,56 @@ export const metadata: Metadata = {
     'Browse all Butterfly Fresh Ride disposable travel bedding kit packs — single kits, packs of 5, 10 and bulk orders. Free shipping above ₹999.',
 }
 
-const FALLBACK_VARIANTS = [
-  { id: 'v1', name: 'Single Kit', price: 149, compare_price: null, pack_quantity: 1, stock: 100, is_active: true, sort_order: 1, product_id: 'p1' },
-  { id: 'v2', name: 'Pack of 5', price: 649, compare_price: 745, pack_quantity: 5, stock: 80, is_active: true, sort_order: 2, product_id: 'p1' },
-  { id: 'v3', name: 'Pack of 10', price: 1199, compare_price: 1490, pack_quantity: 10, stock: 60, is_active: true, sort_order: 3, product_id: 'p1' },
-  { id: 'v4', name: 'Bulk Pack (25)', price: 2749, compare_price: 3725, pack_quantity: 25, stock: 40, is_active: true, sort_order: 4, product_id: 'p1' },
-]
-
-type ShopProduct = {
-  id: string
-  name: string
-  product_variants: Array<
-    (typeof FALLBACK_VARIANTS)[number] & {
-      image_url?: string | null
-      hover_image_url?: string | null
-    }
-  >
-  product_images: Array<{ url: string; is_primary: boolean }>
-}
-
 export default async function ShopPage() {
-  let variants = FALLBACK_VARIANTS
-  let productId = 'fresh-ride-kit'
-  let productName = 'Butterfly Fresh Ride Disposable Travel Bedding Kit'
-  let productImage = '/images/products/three_piece_kit.png'
+  let variants: {
+    id: string
+    name: string
+    price: number
+    compare_price: number | null
+    pack_quantity: number
+    stock: number
+    low_stock_threshold: number | null
+    is_active: boolean
+    sort_order: number
+    product_id: string
+    image_url: string | null
+    hover_image_url: string | null
+  }[] = []
+  let productId: string | null = null
+  let productName: string | null = null
+  let productImage: string | null = null
+  let unavailableError = false
 
   try {
     const supabase = await createClient()
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('products')
-      .select(`id, name, product_variants(*), product_images(url, is_primary)`)
+      .select(`
+        id,
+        name,
+        product_variants(id, name, price, compare_price, pack_quantity, stock, low_stock_threshold, is_active, sort_order, product_id, image_url, hover_image_url),
+        product_images(url, is_primary)
+      `)
       .eq('slug', 'fresh-ride-kit')
       .eq('is_active', true)
-      .single()
+      .maybeSingle()
 
-    if (data) {
-      const shopProduct = data as unknown as ShopProduct
-      productId = shopProduct.id
-      productName = shopProduct.name
-      const primaryImg = shopProduct.product_images?.find((img) => img.is_primary)
-      if (primaryImg) productImage = primaryImg.url
-      const liveVariants = shopProduct.product_variants?.filter((variant) => variant.is_active)
-      if (liveVariants?.length) variants = liveVariants.sort((a, b) => a.sort_order - b.sort_order)
+    if (error) {
+      console.error('Shop product lookup failed:', error)
+      unavailableError = true
     }
-  } catch {
-    // Use fallback
+    if (data) {
+      productId = data.id
+      productName = data.name
+      const primaryImg = data.product_images.find((img) => img.is_primary)
+      if (primaryImg) productImage = primaryImg.url
+      variants = data.product_variants
+        .filter((variant) => variant.is_active)
+        .sort((a, b) => a.sort_order - b.sort_order)
+    }
+  } catch (error) {
+    console.error('Shop products could not be loaded:', error)
+    unavailableError = true
   }
 
   return (
@@ -66,6 +71,7 @@ export default async function ShopPage() {
           productId={productId}
           productName={productName}
           productImage={productImage}
+          unavailableError={unavailableError}
         />
       </main>
       <Footer />

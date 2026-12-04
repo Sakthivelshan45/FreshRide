@@ -17,6 +17,8 @@ interface FAQSectionProps {
 export default function FAQSection({ faqs }: FAQSectionProps) {
   const [openId, setOpenId] = useState<string | null>(null)
 
+  if (faqs.length === 0) return null
+
   return (
     <section className="section-padding bg-light-bg" aria-label="Frequently asked questions">
       <div className="container-wide max-w-3xl">

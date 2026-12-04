@@ -93,13 +93,14 @@ export default async function AdminProductsPage() {
             <table className="w-full min-w-[920px] text-sm">
               <thead className="bg-light-bg border-b border-silver">
                 <tr>
+                  <th scope="col" className="whitespace-nowrap px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-green-secondary">#</th>
                   {['Image', 'Product', 'Price', 'Stock by variant', 'Status', 'Actions'].map((heading) => (
                     <th key={heading} scope="col" className="whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-green-secondary">{heading}</th>
                   ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E8EEF0]">
-                {products.map((product) => {
+                {products.map((product, index) => {
                   const primaryImage = product.product_images?.find(i => i.is_primary) ?? product.product_images?.[0]
                   const imageSrc = getProductImageSrc(primaryImage?.url)
                   const variants = sortVariants(product.product_variants ?? [])
@@ -108,6 +109,7 @@ export default async function AdminProductsPage() {
 
                   return (
                     <tr key={product.id} className="hover:bg-light-bg">
+                      <td className="px-4 py-3 text-right text-xs tabular-nums text-slate-500">{index + 1}</td>
                       {/* Image */}
                       <td className="px-4 py-3">
                         <div className="relative w-12 h-12 bg-light-bg flex-shrink-0">
@@ -180,7 +182,7 @@ export default async function AdminProductsPage() {
           </div>
 
           <div className="divide-y divide-[#E8EEF0] xl:hidden">
-            {products.map((product) => {
+            {products.map((product, index) => {
               const primaryImage = product.product_images?.find((image) => image.is_primary) ?? product.product_images?.[0]
               const imageSrc = getProductImageSrc(primaryImage?.url)
               const variants = sortVariants(product.product_variants ?? [])
@@ -189,6 +191,7 @@ export default async function AdminProductsPage() {
 
               return (
                 <article key={product.id} className="min-w-0 p-4 sm:p-5">
+                  <p className="mb-2 text-[11px] font-medium tabular-nums text-slate-500">Record {index + 1} of {products.length}</p>
                   <div className="flex min-w-0 items-start gap-3">
                     <div className="relative h-16 w-16 shrink-0 bg-light-bg">
                       {imageSrc ? (

@@ -3,6 +3,7 @@
 import { useCallback, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import { useRealtimeTable, type AdminRealtimeListener } from '@/lib/hooks/useRealtimeTable'
+import { ADMIN_PRODUCT_STOCK_CHANNEL } from '@/lib/inventory/constants'
 
 export default function AdminProductsRealtime() {
   const router = useRouter()
@@ -12,7 +13,10 @@ export default function AdminProductsRealtime() {
   }, [router])
 
   const handleOrderChange = useCallback((change: Parameters<AdminRealtimeListener['onChange']>[0]) => {
-    if (change.event === 'UPDATE' && change.record?.fulfillment_status === 'confirmed') {
+    if (
+      change.event === 'UPDATE' &&
+      (change.record?.fulfillment_status === 'confirmed' || change.record?.fulfillment_status === 'cancelled')
+    ) {
       router.refresh()
     }
   }, [router])
@@ -28,7 +32,7 @@ export default function AdminProductsRealtime() {
   ], [handleOrderChange])
 
   useRealtimeTable({
-    channelName: 'admin:product-stock',
+    channelName: ADMIN_PRODUCT_STOCK_CHANNEL,
     listeners,
     onConnected: refreshProducts,
     onConnectionError: refreshProducts,

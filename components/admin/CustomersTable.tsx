@@ -354,15 +354,17 @@ export default function CustomersTable({
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[1040px] table-fixed text-sm">
                 <colgroup>
-                  <col className="w-[30%]" />
-                  <col className="w-[18%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[14%]" />
-                  <col className="w-[12%]" />
+                  <col className="w-[5%]" />
+                  <col className="w-[25%]" />
                   <col className="w-[16%]" />
+                  <col className="w-[9%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[13%]" />
+                  <col className="w-[18%]" />
                 </colgroup>
                 <thead className="sticky top-0 z-10 bg-[#F3F7F5]">
                   <tr>
+                    <th scope="col" className="px-3 py-3 text-right text-xs font-semibold uppercase tracking-wide text-green-secondary">#</th>
                     <th scope="col" className="px-6 py-3 text-left text-xs font-semibold uppercase tracking-wide text-green-secondary">
                       Customer
                     </th>
@@ -395,10 +397,11 @@ export default function CustomersTable({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E8EEF0]">
-                  {sortedCustomers.map((customer) => {
+                  {sortedCustomers.map((customer, index) => {
                     const joined = formatJoinedDate(customer.created_at)
                     return (
                       <tr key={customer.id} className="h-[60px] hover:bg-[#F7FAF8]">
+                        <td className="px-3 py-2 text-right align-middle text-xs tabular-nums text-gray-500">{index + 1}</td>
                         <td className="px-6 py-2 align-middle">
                           <button
                             type="button"
@@ -439,10 +442,11 @@ export default function CustomersTable({
             </div>
 
             <div className="divide-y divide-[#E8EEF0] md:hidden">
-              {sortedCustomers.map((customer) => {
+              {sortedCustomers.map((customer, index) => {
                 const joined = formatJoinedDate(customer.created_at)
                 return (
                   <article key={customer.id} className="min-w-0 p-4">
+                    <p className="mb-2 text-[11px] font-medium tabular-nums text-gray-500">Record {index + 1} of {sortedCustomers.length}</p>
                     <button
                       type="button"
                       onClick={() => setSelectedCustomerId(customer.id)}

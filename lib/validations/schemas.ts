@@ -79,6 +79,59 @@ export const razorpayVerifySchema = z.object({
   razorpaySignature: z.string().regex(/^[a-f\d]{64}$/i),
 })
 
+const productContentText = (max: number) => z.string().trim().min(1).max(max)
+
+export const productContentSchema = z.object({
+  highlights: z.array(z.object({
+    title: productContentText(80),
+    description: productContentText(240),
+    icon: z.string().trim().max(32).optional(),
+  }).strict()).max(6).optional(),
+  kit_contents: z.array(z.object({
+    name: productContentText(80),
+    description: productContentText(240),
+    size: z.string().trim().max(80).optional(),
+    material: z.string().trim().max(80).optional(),
+  }).strict()).max(8).optional(),
+  how_to_use: z.array(z.object({
+    title: productContentText(80),
+    description: productContentText(240),
+  }).strict()).max(4).optional(),
+  specifications: z.array(z.object({
+    label: productContentText(80),
+    value: productContentText(240),
+  }).strict()).max(20).optional(),
+  audiences: z.array(z.object({
+    title: productContentText(80),
+    description: productContentText(240),
+  }).strict()).max(8).optional(),
+  comparison: z.array(z.object({
+    factor: productContentText(80),
+    fresh_ride: productContentText(240),
+    other_bedding: productContentText(240),
+  }).strict()).max(10).optional(),
+  faqs: z.array(z.object({
+    question: productContentText(180),
+    answer: productContentText(1000),
+  }).strict()).max(8).optional(),
+}).strict()
+
+export type ProductContent = z.infer<typeof productContentSchema>
+
+export const servicePincodeSchema = z.object({
+  pincode: z.string().regex(/^\d{6}$/, 'Pincode must contain exactly six digits.'),
+  min_days: z.number().int().min(1).max(60),
+  max_days: z.number().int().min(1).max(60),
+  active: z.boolean(),
+}).strict().refine((value) => value.max_days >= value.min_days, {
+  message: 'Maximum delivery days must be greater than or equal to minimum delivery days.',
+  path: ['max_days'],
+})
+
+export const servicePincodeLookupSchema = z.object({
+  pincode: z.string().regex(/^[0-9]{6}$/, 'Pincode must contain exactly six digits.'),
+}).strict()
+
 export const adminProductSchema = z.object({
   name: z.string().trim().min(1).max(200),
   slug: z.string().trim().min(1).max(200).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -86,6 +139,7 @@ export const adminProductSchema = z.object({
   description: z.string().max(10000),
   category: z.string().max(100),
   feature_tags: z.array(z.string().trim().min(1).max(100)).max(50),
+  product_content: productContentSchema.nullable().optional(),
   is_active: z.boolean(),
   price: z.number().finite().min(0).max(99999999.99),
   compare_price: z.number().finite().min(0).max(99999999.99).nullable(),

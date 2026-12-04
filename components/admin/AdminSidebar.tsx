@@ -5,9 +5,12 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname, useRouter } from 'next/navigation'
 import {
+  Building2,
+  Globe,
   LayoutDashboard,
   MessageSquare,
   Package,
+  Warehouse,
   ShoppingBag,
   Settings,
   Users,
@@ -16,6 +19,7 @@ import {
   FileText,
   ScrollText as QuotesIcon,
   Menu,
+  MapPin,
   BarChart3,
   RotateCcw,
   ScrollText,
@@ -38,6 +42,7 @@ const navGroups = [
     items: [
       { href: '/admin/orders', icon: ShoppingBag, label: 'Orders' },
       { href: '/admin/products', icon: Package, label: 'Products' },
+      { href: '/admin/inventory', icon: Warehouse, label: 'Inventory' },
       { href: '/admin/customers', icon: Users, label: 'Customers' },
       { href: '/admin/coupons', icon: Tag, label: 'Coupons' },
     ],
@@ -60,11 +65,12 @@ const navGroups = [
   {
     label: 'Configuration',
     items: [
-      { href: '/admin/settings/gst', icon: Settings, label: 'Business and GST', ownerOnly: true },
+      { href: '/admin/settings/gst', icon: Building2, label: 'Business and GST', ownerOnly: true },
+      { href: '/admin/settings/service-pincodes', icon: MapPin, label: 'Serviceable pincodes' },
       { href: '/admin/settings/store', icon: Settings, label: 'Store settings', ownerOnly: true },
       { href: '/admin/users', icon: UserCog, label: 'Users', ownerOnly: true },
       { href: '/admin/activity', icon: ScrollText, label: 'Activity log' },
-      { href: '/admin/content', icon: Settings, label: 'Website content' },
+      { href: '/admin/content', icon: Globe, label: 'Website content' },
     ],
   },
 ]
@@ -126,7 +132,7 @@ export default function AdminSidebar({
 
   return (
     <>
-      <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-white/10 bg-[#1F4D3A] px-4 lg:hidden">
+      <div className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-white/10 bg-[#194A35]/95 px-4 backdrop-blur-lg lg:hidden">
         <Link href="/admin" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
           <span className="relative h-8 w-8 shrink-0">
             <Image src="/images/logo1.png" alt="" fill sizes="32px" className="object-contain" />
@@ -159,7 +165,7 @@ export default function AdminSidebar({
 
       <aside
         id="admin-navigation"
-        className={`fixed inset-y-0 left-0 z-50 flex w-[min(18rem,88vw)] flex-col border-r border-white/10 bg-[#1F4D3A] text-white transition-transform duration-200 motion-reduce:transition-none lg:w-60 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(18rem,88vw)] flex-col border-r border-white/10 bg-[#194A35] text-white shadow-[8px_0_30px_rgba(15,45,32,0.12)] transition-transform duration-200 motion-reduce:transition-none lg:w-60 ${
           open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
@@ -181,7 +187,7 @@ export default function AdminSidebar({
           </button>
         </div>
 
-        <nav aria-label="Admin navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-5">
+        <nav aria-label="Admin navigation" className="flex-1 space-y-5 overflow-y-auto px-3 py-5 [scrollbar-width:thin]">
           {navGroups.map((group) => {
             const items = group.items.filter((item) => !('ownerOnly' in item && item.ownerOnly) || role === 'owner')
             if (!items.length) return null
@@ -206,10 +212,10 @@ export default function AdminSidebar({
                         href={href}
                         onClick={() => setOpen(false)}
                         aria-current={active ? 'page' : undefined}
-                        className={`flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                        className={`relative flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-[13px] font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
                           active
-                            ? 'bg-white/15 text-white shadow-sm'
-                            : 'text-green-50/85 hover:bg-white/10 hover:text-white'
+                            ? 'bg-white/[0.14] text-white shadow-[inset_3px_0_0_#BFDCCA] shadow-sm'
+                            : 'text-green-50/80 hover:translate-x-0.5 hover:bg-white/[0.08] hover:text-white'
                         }`}
                       >
                         <Icon aria-hidden="true" size={17} strokeWidth={1.8} />

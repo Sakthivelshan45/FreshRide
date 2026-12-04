@@ -21,13 +21,6 @@ export const business = {
   },
   websiteUrl: 'https://freshride.store',
   lastUpdated: dateFormatter.format(new Date()),
-  shippingTimeline: {
-    processing: '[1-2 business days]',
-    metro: '[2-5 business days]',
-    nonMetro: '[4-7 business days]',
-    remote: '[7-10 business days]',
-    bulk: '[CONFIRM BULK ORDER TIMELINE]',
-  },
   shippingCharges: {
     standard: '[SHIPPING CHARGE]',
     freeShippingThreshold: '[FREE-SHIPPING THRESHOLD]',

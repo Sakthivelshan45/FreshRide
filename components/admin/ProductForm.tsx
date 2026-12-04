@@ -6,6 +6,8 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { Save, ArrowLeft, Loader2, Star, Trash2, ArrowUp, ArrowDown, Plus } from 'lucide-react'
 import { fetchAdminMutation } from '@/lib/admin/admin-toast'
+import { productContentSchema, type ProductContent } from '@/lib/validations/schemas'
+import type { Json } from '@/types/database'
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024
 const MAX_PRODUCT_IMAGES = 10
@@ -18,16 +20,162 @@ type EditableImage = {
   previewUrl?: string
 }
 
-type Product = {
+export type AdminProductFormProduct = {
   id: string; name: string; slug: string
   hsn_code: string | null; gst_rate_bps: number | null
   short_description: string | null; description: string | null
   is_active: boolean; category: string | null; feature_tags: string[] | null
+  product_content: Json | null
   product_variants: { price: number; compare_price: number | null; stock: number; low_stock_threshold: number | null; is_active: boolean }[]
   product_images?: { id: string; url: string; alt: string | null; is_primary: boolean; sort_order: number }[]
 }
 
-export default function ProductForm({ product }: { product?: Product }) {
+type ContentField<T> = {
+  key: keyof T
+  label: string
+  multiline?: boolean
+}
+
+function removeEmptyContentRows<T extends object>(items: T[] | undefined) {
+  return items?.filter((item) =>
+    Object.values(item).some((value) => typeof value === 'string' && value.trim().length > 0)
+  )
+}
+
+function getProductContent(content: ProductContent): ProductContent | null {
+  const cleanedContent: ProductContent = {
+    highlights: removeEmptyContentRows(content.highlights),
+    kit_contents: removeEmptyContentRows(content.kit_contents),
+    how_to_use: removeEmptyContentRows(content.how_to_use),
+    specifications: removeEmptyContentRows(content.specifications),
+    audiences: removeEmptyContentRows(content.audiences),
+    comparison: removeEmptyContentRows(content.comparison),
+    faqs: removeEmptyContentRows(content.faqs),
+  }
+  return Object.values(cleanedContent).some((items) => items?.length) ? cleanedContent : null
+}
+
+function getValidationMessages(details: unknown) {
+  if (Array.isArray(details)) {
+    return details.flatMap((detail) => {
+      if (typeof detail === 'string') return [detail]
+      if (typeof detail !== 'object' || detail === null) return []
+
+      const issue = detail as Record<string, unknown>
+      return typeof issue.field === 'string' && typeof issue.message === 'string'
+        ? [`${issue.field}: ${issue.message}`]
+        : []
+    })
+  }
+
+  if (typeof details === 'object' && details !== null) {
+    return Object.entries(details).flatMap(([field, messages]) =>
+      Array.isArray(messages)
+        ? messages.filter((message): message is string => typeof message === 'string').map((message) => `${field}: ${message}`)
+        : []
+    )
+  }
+
+  return []
+}
+
+function ContentListEditor<T extends object>({
+  title,
+  description,
+  items,
+  fields,
+  createItem,
+  maxItems,
+  onChange,
+}: {
+  title: string
+  description: string
+  items: T[]
+  fields: ContentField<T>[]
+  createItem: () => T
+  maxItems: number
+  onChange: (items: T[]) => void
+}) {
+  const updateField = (index: number, key: keyof T, value: string) => {
+    onChange(items.map((item, itemIndex) =>
+      itemIndex === index ? { ...item, [key]: value } : item
+    ))
+  }
+
+  return (
+    <section className="space-y-3 border-t border-silver pt-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h3 className="text-sm font-semibold text-navy-dark">{title}</h3>
+          <p className="mt-1 text-xs text-green-secondary">{description}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onChange([...items, createItem()])}
+          disabled={items.length >= maxItems}
+          className="btn-outline min-h-10 shrink-0 justify-center disabled:opacity-50"
+        >
+          <Plus size={14} /> Add {title.toLowerCase().replace(/s$/, '')}
+        </button>
+      </div>
+      {items.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-silver px-4 py-3 text-xs text-slate-500">
+          No content added. This section will stay hidden on the product page.
+        </p>
+      ) : items.map((item, index) => (
+        <div key={index} className="space-y-3 rounded-lg border border-silver bg-light-bg p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold uppercase tracking-wide text-green-secondary">
+              {title.replace(/s$/, '')} {index + 1}
+            </p>
+            <button
+              type="button"
+              onClick={() => onChange(items.filter((_, itemIndex) => itemIndex !== index))}
+              className="inline-flex min-h-10 items-center gap-1 rounded px-2 text-xs font-medium text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+              aria-label={`Remove ${title.toLowerCase().replace(/s$/, '')} ${index + 1}`}
+            >
+              <Trash2 size={14} /> Remove
+            </button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {fields.map((field) => {
+              const value = item[field.key]
+              const fieldId = `product-content-${String(field.key)}-${index}`
+              return (
+                <div key={String(field.key)} className={field.multiline ? 'sm:col-span-2' : undefined}>
+                  <label htmlFor={fieldId} className={labelClass}>{field.label}</label>
+                  {field.multiline ? (
+                    <textarea
+                      id={fieldId}
+                      value={typeof value === 'string' ? value : ''}
+                      onChange={(event) => updateField(index, field.key, event.target.value)}
+                      className={`${inputClass} resize-y`}
+                      rows={3}
+                      maxLength={field.key === 'answer' ? 1000 : 240}
+                    />
+                  ) : (
+                    <input
+                      id={fieldId}
+                      value={typeof value === 'string' ? value : ''}
+                      onChange={(event) => updateField(index, field.key, event.target.value)}
+                      className={inputClass}
+                      maxLength={field.key === 'icon' ? 32 : 180}
+                    />
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+const inputClass = 'w-full border border-silver px-4 py-2.5 text-sm focus:outline-none focus:border-green-primary bg-white'
+const labelClass = 'block text-xs font-semibold text-navy-dark mb-1.5 uppercase tracking-wide'
+
+export default function ProductForm({ product }: { product?: AdminProductFormProduct }) {
   const router = useRouter()
   const isEdit = !!product
   const variant = product?.product_variants?.[0]
@@ -36,6 +184,9 @@ export default function ProductForm({ product }: { product?: Product }) {
   const [uploadingImage, setUploadingImage] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
+  const parsedContent = productContentSchema.safeParse(product?.product_content)
+  const [content, setContent] = useState<ProductContent>(() => parsedContent.success ? parsedContent.data : {})
+  const [replaceInvalidContent, setReplaceInvalidContent] = useState(false)
   const [images, setImages] = useState<EditableImage[]>(() =>
     (product?.product_images ?? [])
       .slice()
@@ -140,6 +291,15 @@ export default function ProductForm({ product }: { product?: Product }) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (
+      !parsedContent.success &&
+      product?.product_content !== null &&
+      product?.product_content !== undefined &&
+      !replaceInvalidContent
+    ) {
+      setError('Confirm that you want to replace the invalid saved product content before saving.')
+      return
+    }
     setSaving(true)
     setError('')
 
@@ -184,6 +344,7 @@ export default function ProductForm({ product }: { product?: Product }) {
       const payload = {
         ...form,
         images: savedImages,
+        product_content: getProductContent(content),
         feature_tags: form.feature_tags.split(',').map(t => t.trim()).filter(Boolean),
         price: Number(form.price),
         compare_price: form.compare_price ? Number(form.compare_price) : null,
@@ -204,7 +365,7 @@ export default function ProductForm({ product }: { product?: Product }) {
           : `Details for ${form.name} were updated.`,
       })
       const responseText = await res.text()
-      let data: { success?: boolean; error?: string } | null = null
+      let data: { success?: boolean; error?: string; details?: unknown } | null = null
 
       if (responseText) {
         try {
@@ -214,6 +375,7 @@ export default function ProductForm({ product }: { product?: Product }) {
             data = {
               success: response.success === true,
               error: typeof response.error === 'string' ? response.error : undefined,
+              details: response.details,
             }
           }
         } catch {
@@ -222,7 +384,11 @@ export default function ProductForm({ product }: { product?: Product }) {
       }
 
       if (!res.ok || !data?.success) {
-        setError(data?.error ?? `Could not save product (HTTP ${res.status}). Please try again.`)
+        const detailMessages = getValidationMessages(data?.details)
+        setError([
+          data?.error ?? `Could not save product (HTTP ${res.status}). Please try again.`,
+          ...detailMessages,
+        ].join('\n'))
         return
       }
 
@@ -237,13 +403,24 @@ export default function ProductForm({ product }: { product?: Product }) {
     }
   }
 
-  const inputClass = "w-full border border-silver px-4 py-2.5 text-sm focus:outline-none focus:border-green-primary bg-white"
-  const labelClass = "block text-xs font-semibold text-navy-dark mb-1.5 uppercase tracking-wide"
-
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      {error && <div className="bg-red-50 border border-red-200 text-red-600 p-4 text-sm">{error}</div>}
+      {error && <div role="alert" className="whitespace-pre-line border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
       {success && <div className="bg-green-50 border border-green-200 text-green-700 p-4 text-sm">✅ Saved! Redirecting...</div>}
+      {!parsedContent.success && product?.product_content !== null && product?.product_content !== undefined && (
+        <div className="border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" role="alert">
+          <p>Saved product content is invalid and was not loaded. To replace it, confirm below and add the content again.</p>
+          <label className="mt-3 inline-flex min-h-10 items-center gap-2 font-medium">
+            <input
+              type="checkbox"
+              checked={replaceInvalidContent}
+              onChange={(event) => setReplaceInvalidContent(event.target.checked)}
+              className="h-4 w-4 accent-green-primary"
+            />
+            Replace invalid saved content on save
+          </label>
+        </div>
+      )}
 
       {/* Basic Info */}
       <div className="bg-white border border-silver p-6 space-y-4">
@@ -290,6 +467,103 @@ export default function ProductForm({ product }: { product?: Product }) {
           <input value={form.feature_tags} onChange={e => set('feature_tags', e.target.value)}
             className={inputClass} placeholder="e.g. Lightweight, Washable, Travel Case" />
         </div>
+      </div>
+
+      <div className="bg-white border border-silver p-6 space-y-4">
+        <div>
+          <h2 className="font-medium text-navy-dark">Product page content</h2>
+          <p className="mt-1 text-xs text-green-secondary">
+            All fields are optional. Only completed content will appear on the product page.
+          </p>
+        </div>
+        <ContentListEditor<NonNullable<ProductContent['highlights']>[number]>
+          title="Highlights"
+          description="Short product benefits; up to 6."
+          items={content.highlights ?? []}
+          fields={[
+            { key: 'title', label: 'Highlight' },
+            { key: 'description', label: 'Description', multiline: true },
+            { key: 'icon', label: 'Icon key (optional)' },
+          ]}
+          createItem={() => ({ title: '', description: '' })}
+          maxItems={6}
+          onChange={(highlights) => setContent((current) => ({ ...current, highlights: highlights.length ? highlights : undefined }))}
+        />
+        <ContentListEditor<NonNullable<ProductContent['kit_contents']>[number]>
+          title="Kit contents"
+          description="Items included in the kit; optional size and material are shown only when entered."
+          items={content.kit_contents ?? []}
+          fields={[
+            { key: 'name', label: 'Item name' },
+            { key: 'description', label: 'Description', multiline: true },
+            { key: 'size', label: 'Size (optional)' },
+            { key: 'material', label: 'Material (optional)' },
+          ]}
+          createItem={() => ({ name: '', description: '' })}
+          maxItems={8}
+          onChange={(kit_contents) => setContent((current) => ({ ...current, kit_contents: kit_contents.length ? kit_contents : undefined }))}
+        />
+        <ContentListEditor<NonNullable<ProductContent['how_to_use']>[number]>
+          title="How-to steps"
+          description="Usage instructions; up to 4 steps."
+          items={content.how_to_use ?? []}
+          fields={[
+            { key: 'title', label: 'Step title' },
+            { key: 'description', label: 'Instructions', multiline: true },
+          ]}
+          createItem={() => ({ title: '', description: '' })}
+          maxItems={4}
+          onChange={(how_to_use) => setContent((current) => ({ ...current, how_to_use: how_to_use.length ? how_to_use : undefined }))}
+        />
+        <ContentListEditor<NonNullable<ProductContent['specifications']>[number]>
+          title="Specifications"
+          description="Add only verified product details such as size, weight, or care."
+          items={content.specifications ?? []}
+          fields={[
+            { key: 'label', label: 'Specification' },
+            { key: 'value', label: 'Value' },
+          ]}
+          createItem={() => ({ label: '', value: '' })}
+          maxItems={20}
+          onChange={(specifications) => setContent((current) => ({ ...current, specifications: specifications.length ? specifications : undefined }))}
+        />
+        <ContentListEditor<NonNullable<ProductContent['audiences']>[number]>
+          title="Audience cards"
+          description="Describe who the product is for; up to 8."
+          items={content.audiences ?? []}
+          fields={[
+            { key: 'title', label: 'Audience' },
+            { key: 'description', label: 'Description', multiline: true },
+          ]}
+          createItem={() => ({ title: '', description: '' })}
+          maxItems={8}
+          onChange={(audiences) => setContent((current) => ({ ...current, audiences: audiences.length ? audiences : undefined }))}
+        />
+        <ContentListEditor<NonNullable<ProductContent['comparison']>[number]>
+          title="Comparison rows"
+          description="Enter a factual, product-specific comparison; up to 10 rows."
+          items={content.comparison ?? []}
+          fields={[
+            { key: 'factor', label: 'Comparison point' },
+            { key: 'fresh_ride', label: 'Fresh Ride kit' },
+            { key: 'other_bedding', label: 'Other bedding' },
+          ]}
+          createItem={() => ({ factor: '', fresh_ride: '', other_bedding: '' })}
+          maxItems={10}
+          onChange={(comparison) => setContent((current) => ({ ...current, comparison: comparison.length ? comparison : undefined }))}
+        />
+        <ContentListEditor<NonNullable<ProductContent['faqs']>[number]>
+          title="FAQs"
+          description="Frequently asked questions; up to 8."
+          items={content.faqs ?? []}
+          fields={[
+            { key: 'question', label: 'Question' },
+            { key: 'answer', label: 'Answer', multiline: true },
+          ]}
+          createItem={() => ({ question: '', answer: '' })}
+          maxItems={8}
+          onChange={(faqs) => setContent((current) => ({ ...current, faqs: faqs.length ? faqs : undefined }))}
+        />
       </div>
 
       {/* Pricing & Stock */}

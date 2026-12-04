@@ -14,7 +14,7 @@ const navLinks = [
   { href: '/', label: 'Home' },
   { href: '/products', label: 'Products' },
   { href: '/shop', label: 'Shop' },
-  { href: '/product/fresh-ride-kit', label: 'Fresh Ride Kit' },
+  { href: '/products/fresh-ride-kit', label: 'Fresh Ride Kit' },
   { href: '/business', label: 'Business' },
   { href: '/contact', label: 'Contact' },
 ]
@@ -90,8 +90,19 @@ export default function Navbar() {
   }, [mobileOpen])
 
   const solidHeader = scrolled || pathname !== '/'
-  const isActiveLink = (href: string) =>
-    href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`)
+  const isActiveLink = (href: string) => {
+    if (href === '/') return pathname === '/'
+    if (pathname === href) return true
+
+    const specificLinkIsActive = navLinks.some(
+      (link) =>
+        link.href !== href &&
+        link.href.startsWith(`${href}/`) &&
+        (pathname === link.href || pathname.startsWith(`${link.href}/`))
+    )
+
+    return !specificLinkIsActive && pathname.startsWith(`${href}/`)
+  }
 
   return (
     <>
@@ -182,9 +193,9 @@ export default function Navbar() {
 
             <Link
               href="/account"
-              className={`hidden lg:flex items-center transition-colors duration-300 ${
+              className={`hidden lg:flex h-10 items-center rounded-xl px-2 transition-colors duration-300 ${
                 solidHeader ? 'text-navy-dark' : 'text-white/90'
-              } hover:text-green-secondary`}
+              } hover:bg-white/10 hover:text-green-secondary`}
               title="Account"
             >
               <User size={20} />
@@ -197,9 +208,9 @@ export default function Navbar() {
 
             <Link
               href="/cart"
-              className={`group relative flex items-center transition-colors duration-300 ${
+              className={`group relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors duration-300 ${
                 solidHeader ? 'text-navy-dark' : 'text-white/90'
-              } hover:text-green-secondary`}
+              } hover:bg-white/10 hover:text-green-secondary`}
               title="Cart"
             >
               <ShoppingCart size={22} />

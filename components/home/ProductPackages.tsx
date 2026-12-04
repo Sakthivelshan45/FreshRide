@@ -14,6 +14,7 @@ interface Variant {
   compare_price: number | null
   pack_quantity: number
   stock: number
+  low_stock_threshold: number | null
   is_active: boolean
   sort_order: number
   image_url?: string | null
@@ -22,9 +23,9 @@ interface Variant {
 
 interface ProductPackagesProps {
   variants: Variant[]
-  productId: string
-  productName: string
-  productImage: string
+  productId: string | null
+  productName: string | null
+  productImage: string | null
 }
 
 export default function ProductPackages({ variants, productId, productName, productImage }: ProductPackagesProps) {
@@ -32,6 +33,7 @@ export default function ProductPackages({ variants, productId, productName, prod
   const router = useRouter()
 
   const handleAddToCart = (variant: Variant) => {
+    if (!productId || !productName || variant.price <= 0 || variant.stock <= 0) return
     addItem({
       variantId: variant.id,
       productId,
@@ -39,13 +41,14 @@ export default function ProductPackages({ variants, productId, productName, prod
       variantName: variant.name,
       price: variant.price,
       comparePrice: variant.compare_price,
-      image: variant.image_url || productImage,
+      image: variant.image_url || productImage || '',
       packQuantity: variant.pack_quantity,
       stock: variant.stock,
     })
   }
 
   const handleBuyNow = (variant: Variant) => {
+    if (!productId || !productName || variant.price <= 0 || variant.stock <= 0) return
     handleAddToCart(variant)
     router.push('/checkout')
   }
@@ -84,9 +87,9 @@ export default function ProductPackages({ variants, productId, productName, prod
           </motion.p>
         </div>
 
-        {variants.length === 0 ? (
-          <div className="text-center py-16 text-green-secondary">
-            <p>Products are being configured. Please check back shortly.</p>
+          {variants.length === 0 || !productId || !productName ? (
+            <div className="py-16 text-center text-green-secondary" role="status">
+              <p>Product pricing and availability are currently unavailable.</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:gap-6 xl:grid-cols-4">
@@ -123,17 +126,19 @@ export default function ProductPackages({ variants, productId, productName, prod
 
                   {/* Image */}
                   <div className="relative aspect-[4/5] bg-light-bg overflow-hidden">
-                    <Image
-                      src={variant.image_url || productImage}
-                      alt={`${productName} — ${variant.name}`}
-                      fill
-                      sizes="(max-width: 640px) 100vw, 25vw"
-                      className={`object-cover transition-all duration-500 ${
-                        variant.hover_image_url
-                          ? 'group-hover:scale-105 group-hover:opacity-0'
-                          : 'group-hover:scale-105'
-                      }`}
-                    />
+                    {(variant.image_url || productImage) && (
+                      <Image
+                        src={variant.image_url || productImage || ''}
+                        alt={`${productName} — ${variant.name}`}
+                        fill
+                        sizes="(max-width: 640px) 100vw, 25vw"
+                        className={`object-cover transition-all duration-500 ${
+                          variant.hover_image_url
+                            ? 'group-hover:scale-105 group-hover:opacity-0'
+                            : 'group-hover:scale-105'
+                        }`}
+                      />
+                    )}
                     {variant.hover_image_url && (
                       <Image
                         src={variant.hover_image_url}
@@ -154,10 +159,14 @@ export default function ProductPackages({ variants, productId, productName, prod
 
                     {/* Price */}
                     <div className="mb-5 flex items-baseline gap-2">
-                      <span className="text-xl sm:text-2xl font-bold text-navy-dark">
-                        {formatPrice(variant.price)}
-                      </span>
-                      {variant.compare_price && variant.compare_price > variant.price && (
+                        {variant.price > 0 ? (
+                          <span className="text-xl sm:text-2xl font-bold text-navy-dark">
+                            {formatPrice(variant.price)}
+                          </span>
+                        ) : (
+                          <span className="text-sm font-semibold text-slate-600">Currently unavailable</span>
+                        )}
+                        {variant.price > 0 && variant.compare_price && variant.compare_price > variant.price && (
                         <span className="text-sm text-green-secondary line-through">
                           {formatPrice(variant.compare_price)}
                         </span>
@@ -166,10 +175,12 @@ export default function ProductPackages({ variants, productId, productName, prod
 
                     {/* Stock indicator */}
                     <div className="mb-5">
-                      {variant.stock > 10 ? (
-                        <span className="text-xs text-green-600 font-medium">✓ In Stock</span>
-                      ) : variant.stock > 0 ? (
+                      {variant.stock > 0 &&
+                      variant.low_stock_threshold !== null &&
+                      variant.stock <= variant.low_stock_threshold ? (
                         <span className="text-xs text-amber-600 font-medium">Only {variant.stock} left</span>
+                      ) : variant.stock > 0 ? (
+                        <span className="text-xs text-green-600 font-medium">✓ In Stock</span>
                       ) : (
                         <span className="text-xs text-red-500 font-medium">Out of Stock</span>
                       )}
@@ -179,7 +190,7 @@ export default function ProductPackages({ variants, productId, productName, prod
                       <button
                         id={`add-to-cart-${variant.id}`}
                         onClick={() => handleAddToCart(variant)}
-                        disabled={variant.stock === 0}
+                        disabled={variant.stock === 0 || variant.price <= 0}
                         className="btn-outline w-full justify-center text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <ShoppingBag size={14} />
@@ -188,7 +199,7 @@ export default function ProductPackages({ variants, productId, productName, prod
                       <button
                         id={`buy-now-${variant.id}`}
                         onClick={() => handleBuyNow(variant)}
-                        disabled={variant.stock === 0}
+                        disabled={variant.stock === 0 || variant.price <= 0}
                         className={`w-full justify-center text-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 py-3 px-5 font-semibold tracking-wide uppercase transition-all duration-300 ${
                           isBestValue
                             ? 'btn-primary'

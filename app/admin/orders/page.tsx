@@ -119,12 +119,6 @@ export default async function AdminOrdersPage({
           payment_created_at: payment?.created_at ?? null,
         }
       })
-      if (
-        !productLoadError &&
-        orders.some((order) => order.order_items.some((item) => !item.product_name?.trim()))
-      ) {
-        productLoadError = 'Some older order items have no saved product name or linked variant. Apply migration 012 if needed; unlinked items may need manual correction.'
-      }
     }
   } catch (error) {
     console.error('Admin orders load failed:', error)

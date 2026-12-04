@@ -37,6 +37,7 @@ interface Variant {
   compare_price: number | null
   pack_quantity: number
   stock: number
+  low_stock_threshold: number | null
   is_active: boolean
   sort_order: number
   image_url?: string | null
@@ -45,12 +46,19 @@ interface Variant {
 
 interface ShopClientProps {
   variants: Variant[]
-  productId: string
-  productName: string
-  productImage: string
+  productId: string | null
+  productName: string | null
+  productImage: string | null
+  unavailableError: boolean
 }
 
-export default function ShopClient({ variants, productId, productName, productImage }: ShopClientProps) {
+export default function ShopClient({
+  variants,
+  productId,
+  productName,
+  productImage,
+  unavailableError,
+}: ShopClientProps) {
   const [sortBy, setSortBy] = useState<'price_asc' | 'price_desc' | 'quantity'>('quantity')
   const [activeSlide, setActiveSlide] = useState(0)
   const [paused, setPaused] = useState(false)
@@ -81,6 +89,7 @@ export default function ShopClient({ variants, productId, productName, productIm
   })
 
   const handleAddToCart = (v: Variant) => {
+    if (!productId || !productName || v.stock <= 0 || v.price <= 0) return
     addItem({
       variantId: v.id,
       productId,
@@ -88,13 +97,14 @@ export default function ShopClient({ variants, productId, productName, productIm
       variantName: v.name,
       price: v.price,
       comparePrice: v.compare_price,
-      image: v.image_url || productImage,
+      image: v.image_url || productImage || '',
       packQuantity: v.pack_quantity,
       stock: v.stock,
     })
   }
 
   const handleBuyNow = (v: Variant) => {
+    if (!productId || !productName || v.stock <= 0 || v.price <= 0) return
     handleAddToCart(v)
     router.push('/checkout')
   }
@@ -208,10 +218,19 @@ export default function ShopClient({ variants, productId, productName, productIm
         </div>
 
         {/* Products grid */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4 mb-16">
+        {sorted.length === 0 || !productId || !productName ? (
+          <p className="mb-16 rounded-xl border border-silver bg-light-bg px-5 py-10 text-center text-sm text-green-secondary" role="status">
+            {unavailableError
+              ? 'Product pricing and availability could not be loaded. Please try again later.'
+              : 'Product pricing and availability are currently unavailable.'}
+          </p>
+        ) : (
+        <div className="mb-16 grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4">
           {sorted.map((variant, i) => {
             const discount = calculateDiscount(variant.price, variant.compare_price)
-            const pricePerKit = (variant.price / variant.pack_quantity).toFixed(0)
+            const pricePerKit = variant.pack_quantity > 0
+              ? (variant.price / variant.pack_quantity).toFixed(0)
+              : null
 
             return (
               <motion.div
@@ -223,17 +242,19 @@ export default function ShopClient({ variants, productId, productName, productIm
               >
                 {/* Image */}
                 <div className="relative aspect-[4/5] bg-light-bg overflow-hidden">
-                  <Image
-                    src={variant.image_url || productImage}
-                    alt={`${productName} — ${variant.name}`}
-                    fill
-                    sizes="(max-width: 640px) 100vw, 25vw"
-                    className={`object-cover transition-all duration-500 ${
-                      variant.hover_image_url
-                        ? 'group-hover:scale-105 group-hover:opacity-0'
-                        : 'group-hover:scale-105'
-                    }`}
-                  />
+                  {(variant.image_url || productImage) && (
+                    <Image
+                      src={variant.image_url || productImage || ''}
+                      alt={`${productName} — ${variant.name}`}
+                      fill
+                      sizes="(max-width: 640px) 100vw, 25vw"
+                      className={`object-cover transition-all duration-500 ${
+                        variant.hover_image_url
+                          ? 'group-hover:scale-105 group-hover:opacity-0'
+                          : 'group-hover:scale-105'
+                      }`}
+                    />
+                  )}
                   {variant.hover_image_url && (
                     <Image
                       src={variant.hover_image_url}
@@ -252,22 +273,30 @@ export default function ShopClient({ variants, productId, productName, productIm
 
                 <div className="p-3 sm:p-5 flex flex-col flex-1">
                   <h2 className="font-serif text-base sm:text-lg text-navy-dark mb-1">{variant.name}</h2>
-                  <p className="text-xs text-green-secondary mb-3">
-                    {variant.pack_quantity} kit{variant.pack_quantity > 1 ? 's' : ''} · ₹{pricePerKit}/kit
-                  </p>
+                  {variant.price > 0 && (
+                    <p className="text-xs text-green-secondary mb-3">
+                      {variant.pack_quantity} kit{variant.pack_quantity > 1 ? 's' : ''} · ₹{pricePerKit}/kit
+                    </p>
+                  )}
 
                   <div className="flex items-baseline gap-2 mb-3">
-                    <span className="text-xl font-bold text-navy-dark">{formatPrice(variant.price)}</span>
-                    {variant.compare_price && variant.compare_price > variant.price && (
+                    {variant.price > 0 ? (
+                      <span className="text-xl font-bold text-navy-dark">{formatPrice(variant.price)}</span>
+                    ) : (
+                      <span className="text-sm font-semibold text-slate-600">Currently unavailable</span>
+                    )}
+                    {variant.price > 0 && variant.compare_price && variant.compare_price > variant.price && (
                       <span className="text-sm text-green-secondary line-through">{formatPrice(variant.compare_price)}</span>
                     )}
                   </div>
 
                   <div className="mb-4">
-                    {variant.stock > 10 ? (
-                      <span className="text-xs text-green-600">✓ In Stock</span>
-                    ) : variant.stock > 0 ? (
+                    {variant.stock > 0 &&
+                    variant.low_stock_threshold !== null &&
+                    variant.stock <= variant.low_stock_threshold ? (
                       <span className="text-xs text-amber-600">Only {variant.stock} left</span>
+                    ) : variant.stock > 0 ? (
+                      <span className="text-xs text-green-600">✓ In Stock</span>
                     ) : (
                       <span className="text-xs text-red-500">Out of Stock</span>
                     )}
@@ -277,7 +306,7 @@ export default function ShopClient({ variants, productId, productName, productIm
                     <button
                       id={`shop-add-${variant.id}`}
                       onClick={() => handleAddToCart(variant)}
-                      disabled={variant.stock === 0}
+                      disabled={variant.stock === 0 || variant.price <= 0}
                       className="btn-outline w-full justify-center text-xs py-2.5 disabled:opacity-50"
                     >
                       <ShoppingBag size={13} />
@@ -286,7 +315,7 @@ export default function ShopClient({ variants, productId, productName, productIm
                     <button
                       id={`shop-buy-${variant.id}`}
                       onClick={() => handleBuyNow(variant)}
-                      disabled={variant.stock === 0}
+                      disabled={variant.stock === 0 || variant.price <= 0}
                       className="btn-primary w-full justify-center text-xs py-2.5 disabled:opacity-50"
                     >
                       <Zap size={13} />
@@ -298,6 +327,7 @@ export default function ShopClient({ variants, productId, productName, productIm
             )
           })}
         </div>
+        )}
       </div>
     </>
   )

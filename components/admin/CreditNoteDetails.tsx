@@ -111,13 +111,15 @@ export default function CreditNoteDetails({
           </dl>
         </section>
         <div className="overflow-x-auto">
+          <p className="mb-2 text-xs text-slate-500">{lines.length} {lines.length === 1 ? 'line item' : 'line items'}</p>
           <table className="w-full min-w-[650px] border-collapse text-xs">
             <thead className="bg-[#1F4D3A] text-left text-white">
-              <tr>{['Item', 'HSN', 'Qty', 'Taxable value', 'Rate', 'CGST', 'SGST', 'IGST', 'Total'].map((header) => <th key={header} className="px-2 py-2">{header}</th>)}</tr>
+              <tr>{['#', 'Item', 'HSN', 'Qty', 'Taxable value', 'Rate', 'CGST', 'SGST', 'IGST', 'Total'].map((header) => <th key={header} className="px-2 py-2">{header}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-[#E8EEE9]">
-              {lines.map((line) => (
+              {lines.map((line, index) => (
                 <tr key={line.id}>
+                  <td className="px-2 py-2 tabular-nums text-slate-500">{index + 1}</td>
                   <td className="px-2 py-2">{line.description}</td><td className="px-2 py-2">{line.hsn_code || '—'}</td>
                   <td className="px-2 py-2">{line.quantity}</td><td className="px-2 py-2">{amount(line.taxable_value_paise)}</td>
                   <td className="px-2 py-2">{(line.gst_rate_bps / 100).toFixed(2)}%</td><td className="px-2 py-2">{amount(line.cgst_paise)}</td>

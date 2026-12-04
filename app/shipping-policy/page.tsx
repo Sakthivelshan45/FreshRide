@@ -19,15 +19,7 @@ const sections: PolicySection[] = [
     id: 'processing-and-delivery',
     title: 'Processing and estimated delivery',
     content: (
-      <>
-        <p>Orders are normally prepared within {business.shippingTimeline.processing} after payment confirmation, excluding Sundays and public holidays. Estimated transit times after dispatch are:</p>
-        <ul>
-          <li>Metro areas: {business.shippingTimeline.metro}</li>
-          <li>Non-metro areas: {business.shippingTimeline.nonMetro}</li>
-          <li>Remote or limited-service areas: {business.shippingTimeline.remote}</li>
-        </ul>
-        <p>These are estimates, not guaranteed delivery dates. The latest estimate, if available, will be shown at checkout or in your dispatch notification.</p>
-      </>
+      <p>Delivery timing varies by destination and courier service. Any available estimate will be shared after the delivery location and courier availability are confirmed. We do not publish a guaranteed delivery date.</p>
     ),
   },
   {
@@ -48,7 +40,7 @@ const sections: PolicySection[] = [
     id: 'bulk-orders',
     title: 'Bulk and B2B orders',
     content: (
-      <p>Bus operators, hotels, travel businesses and other business customers can request a separate quote and delivery schedule through our <a href="/business#enquiry">business enquiry form</a>. Bulk order timelines are confirmed when we provide your quote and may differ from retail estimates. Current planning estimate: {business.shippingTimeline.bulk}.</p>
+      <p>Bus operators, hotels, travel businesses and other business customers can request a separate quote and delivery schedule through our <a href="/business#enquiry">business enquiry form</a>. Any bulk delivery schedule will be confirmed with the quote.</p>
     ),
   },
   {

@@ -768,7 +768,7 @@ export default function OrdersLiveView({
             </div>
 
             <div className="space-y-2.5">
-              {visibleOrders.map((order) => {
+              {visibleOrders.map((order, index) => {
                 const expanded = expandedOrderId === order.id
                 const action = NEXT_ACTIONS[order.fulfillment_status]
                 const destination = [
@@ -797,6 +797,7 @@ export default function OrdersLiveView({
                     >
                       <span className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 md:grid-cols-[minmax(130px,1fr)_minmax(120px,.85fr)_minmax(190px,1.35fr)_minmax(80px,.65fr)_minmax(110px,.8fr)_minmax(110px,.8fr)_24px] md:gap-4">
                         <span className="col-start-1 row-start-1 min-w-0">
+                          <span className="mb-1 block text-[10px] font-medium tabular-nums text-slate-500">Record {index + 1} of {filteredOrders.length}</span>
                           <span className="block truncate text-sm font-semibold text-navy-dark">#{order.order_number}</span>
                           <span className="mt-1 hidden text-xs text-slate-600 md:block">{formatOrderDate(order.created_at)}</span>
                           {order.tracking_number && (

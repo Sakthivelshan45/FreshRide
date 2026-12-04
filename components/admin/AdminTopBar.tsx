@@ -251,10 +251,10 @@ export default function AdminTopBar({
 
   return (
     <>
-    <header className="sticky top-14 z-30 border-b border-[#E4EAE5] bg-white/95 backdrop-blur lg:top-0">
+    <header className="sticky top-14 z-30 border-b border-[#E4EAE5] bg-white/90 shadow-[0_1px_12px_rgba(20,50,35,0.025)] backdrop-blur-xl lg:top-0">
       <div className="mx-auto flex min-h-16 max-w-[1480px] flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3 sm:px-6 lg:flex-nowrap lg:px-8">
         <div className="min-w-[7rem] flex-1 lg:flex-none">
-          <h1 className="text-sm font-semibold text-[#183628] sm:text-base">{getPageTitle(pathname)}</h1>
+          <h1 className="text-sm font-semibold tracking-tight text-[#183628] sm:text-base">{getPageTitle(pathname)}</h1>
           <p className="hidden text-[11px] text-slate-500 sm:block">Butterfly Fresh Ride · Store admin</p>
         </div>
 

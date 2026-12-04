@@ -6,6 +6,9 @@ export async function GET(request: NextRequest) {
   const code = requestUrl.searchParams.get('code')
   const tokenHash = requestUrl.searchParams.get('token_hash')
   const type = requestUrl.searchParams.get('type')
+  const isRecoveryFlow =
+    requestUrl.searchParams.get('next') === '/account/update-password' ||
+    type === 'recovery'
 
   const supabase = await createClient()
   let error = null
@@ -13,10 +16,10 @@ export async function GET(request: NextRequest) {
   if (code) {
     const result = await supabase.auth.exchangeCodeForSession(code)
     error = result.error
-  } else if (tokenHash && (type === 'signup' || type === 'email')) {
+  } else if (tokenHash && (type === 'signup' || type === 'email' || type === 'recovery')) {
     const result = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
-      type: 'email',
+      type,
     })
     error = result.error
   } else {
@@ -24,8 +27,14 @@ export async function GET(request: NextRequest) {
   }
 
   if (error) {
-    return NextResponse.redirect(new URL('/account/login?confirmed=failed', requestUrl.origin))
+    const destination = isRecoveryFlow
+      ? '/account/update-password'
+      : '/account/login?confirmed=failed'
+    return NextResponse.redirect(new URL(destination, requestUrl.origin))
   }
 
-  return NextResponse.redirect(new URL('/account?confirmed=true', requestUrl.origin))
+  const destination = isRecoveryFlow
+    ? '/account/update-password'
+    : '/account?confirmed=true'
+  return NextResponse.redirect(new URL(destination, requestUrl.origin))
 }

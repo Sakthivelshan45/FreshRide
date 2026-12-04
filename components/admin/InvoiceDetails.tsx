@@ -1067,9 +1067,11 @@ export default function InvoiceDetails({
 
           {/* Items */}
           <section className="mt-9 overflow-x-auto">
+            <p className="mb-2 text-xs text-slate-500">{lines.length} {lines.length === 1 ? 'line item' : 'line items'}</p>
             <table className="w-full min-w-[620px] border-collapse text-left">
               <thead>
                 <tr className="border-y border-green-primary text-[11px] font-bold uppercase tracking-wider text-green-primary">
+                  <th className="py-3 pr-3">#</th>
                   <th className="py-3 pr-3">Item description</th>
                   <th className="px-3 py-3 text-right">Unit price</th>
                   <th className="px-3 py-3 text-center">Qty</th>
@@ -1078,8 +1080,9 @@ export default function InvoiceDetails({
                 </tr>
               </thead>
               <tbody>
-                {lines.map((line) => (
+                {lines.map((line, index) => (
                   <tr key={line.id} className="align-top text-[13px] font-bold">
+                    <td className="py-5 pr-3 tabular-nums text-slate-500">{index + 1}</td>
                     <td className="py-5 pr-3">
                       {line.description}
                       {lineSub(line) && <span className="mt-1 block text-[11px] font-normal text-slate-500">{lineSub(line)}</span>}
@@ -1092,7 +1095,7 @@ export default function InvoiceDetails({
                 ))}
               </tbody>
               <tfoot>
-                <tr><td colSpan={5} className="border-t border-green-primary" /></tr>
+                <tr><td colSpan={6} className="border-t border-green-primary" /></tr>
               </tfoot>
             </table>
           </section>
