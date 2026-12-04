@@ -37,20 +37,34 @@ export default function Navbar() {
     setMounted(true)
 
     const supabase = createClient()
+    let profileRequest = 0
     const syncUser = async (user?: SupabaseUser | null) => {
+      const requestId = ++profileRequest
       if (!user) {
         setDisplayName(null)
         return
       }
 
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('full_name')
-        .eq('id', user.id)
-        .single()
-      const typedProfile = profile as { full_name: string | null } | null
+      const fallbackName =
+        typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : null
+      setDisplayName(fallbackName)
 
-      setDisplayName(typedProfile?.full_name || user.user_metadata?.full_name || null)
+      try {
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles')
+          .select('full_name')
+          .eq('id', user.id)
+          .maybeSingle()
+        if (profileError) throw profileError
+        if (requestId !== profileRequest) return
+
+        setDisplayName(profile?.full_name || fallbackName)
+      } catch (error) {
+        console.error('Navigation profile details load failed:', error)
+        if (requestId === profileRequest) {
+          setDisplayName(fallbackName)
+        }
+      }
     }
 
     supabase.auth.getUser().then(({ data }) => syncUser(data.user))
@@ -289,6 +303,7 @@ export default function Navbar() {
                 onClick={() => setMobileOpen(false)}
                 className="btn-outline w-full justify-center text-center"
               >
+                <User size={16} aria-hidden="true" />
                 My Account
                 {mounted && displayName && ` - Hi, ${displayName.split(' ')[0]}`}
               </Link>

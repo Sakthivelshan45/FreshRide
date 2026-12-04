@@ -145,7 +145,7 @@ export default function Footer() {
 
         <section
           aria-label="Footer information"
-          className="grid grid-cols-1 items-start gap-y-10 py-10 md:grid-cols-[minmax(0,4fr)_minmax(0,3fr)] md:gap-x-12 lg:grid-cols-[minmax(0,4fr)_minmax(0,3fr)_minmax(0,5fr)] lg:gap-x-12"
+          className="grid grid-cols-1 items-start gap-y-10 py-10 md:grid-cols-2 md:gap-x-12 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1fr)_minmax(0,1.25fr)] lg:gap-x-10"
         >
           <div className="md:col-span-2 lg:col-span-1">
             <Link
@@ -208,6 +208,25 @@ export default function Footer() {
             </ul>
           </nav>
 
+          <nav aria-label="Business solutions">
+            <SectionHeading>Business Solutions</SectionHeading>
+            <ul className="flex flex-col gap-3">
+              {businessStops.map(({ href, label }) => (
+                <li key={href}>
+                  <Link href={href} className={footerLinkClass}>
+                    {label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <Link
+              href="/business#enquiry"
+              className={`mt-6 inline-flex min-h-10 items-center rounded-sm border border-gold-accent px-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-gold-accent transition-colors duration-150 hover:bg-gold-accent hover:text-navy-dark ${focusRingClass}`}
+            >
+              Request a Quote
+            </Link>
+          </nav>
+
           <div>
             <SectionHeading>Contact</SectionHeading>
             <ul className="flex flex-col gap-4 text-sm leading-6 text-green-light">
@@ -252,12 +271,6 @@ export default function Footer() {
                 </StoreEmailLink>
               </li>
             </ul>
-            <Link
-              href="/business#enquiry"
-              className={`mt-6 inline-flex min-h-10 items-center rounded-sm border border-gold-accent px-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-gold-accent transition-colors duration-150 hover:bg-gold-accent hover:text-navy-dark ${focusRingClass}`}
-            >
-              Request a Quote
-            </Link>
           </div>
         </section>
 

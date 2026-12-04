@@ -12,12 +12,18 @@ import PayButton from '@/components/checkout/PayButton'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { ShieldCheck, Truck, CreditCard } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import type { Address } from '@/types/database'
 
 export default function CheckoutPage() {
   const { items, getSubtotal, getDiscount, getShipping, getTotal, couponCode, clearCart } = useCartStore()
   const router = useRouter()
   const [placing, setPlacing] = useState(false)
   const [error, setError] = useState('')
+  const [savedAddresses, setSavedAddresses] = useState<Address[]>([])
+  const [addressesLoaded, setAddressesLoaded] = useState(false)
+  const [savedAddressError, setSavedAddressError] = useState('')
+  const [selectedAddressId, setSelectedAddressId] = useState('')
   const orderSubmitted = useRef(false)
   const markOrderSubmitted = useCallback(() => {
     orderSubmitted.current = true
@@ -27,6 +33,8 @@ export default function CheckoutPage() {
     register,
     handleSubmit,
     control,
+    getValues,
+    setValue,
     formState: { errors, isValid },
   } = useForm<CheckoutFormData>({
     resolver: zodResolver(checkoutSchema),
@@ -36,6 +44,77 @@ export default function CheckoutPage() {
 
   const formValues = useWatch({ control })
   const paymentMethod = formValues?.paymentMethod
+
+  const applySavedAddress = useCallback((address: Address, email = '') => {
+    const phoneDigits = address.phone?.replace(/\D/g, '') ?? ''
+    const phone = phoneDigits.length === 12 && phoneDigits.startsWith('91')
+      ? phoneDigits.slice(2)
+      : phoneDigits
+    setSelectedAddressId(address.id)
+    setValue('fullName', address.name, { shouldValidate: true })
+    setValue('phone', phone, { shouldValidate: true })
+    setValue('addressLine1', address.line1, { shouldValidate: true })
+    setValue('addressLine2', address.line2 ?? '', { shouldValidate: true })
+    setValue('city', address.city, { shouldValidate: true })
+    setValue('state', address.state, { shouldValidate: true })
+    setValue('pincode', address.pincode, { shouldValidate: true })
+    if (email && !getValues('email')) {
+      setValue('email', email, { shouldValidate: true })
+    }
+  }, [getValues, setValue])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadSavedAddresses() {
+      try {
+        const supabase = createClient()
+        const { data: { user }, error: userError } = await supabase.auth.getUser()
+        if (userError) throw userError
+        if (!user) return
+
+        const { data, error: addressError } = await supabase
+          .from('addresses')
+          .select('id, user_id, name, phone, line1, line2, city, state, pincode, is_default, created_at')
+          .eq('user_id', user.id)
+          .order('is_default', { ascending: false })
+          .order('created_at', { ascending: false })
+        if (addressError) throw addressError
+        if (cancelled) return
+
+        setSavedAddresses(data ?? [])
+        const defaultAddress = data?.find((address) => address.is_default) ?? data?.[0]
+        if (defaultAddress) {
+          const currentValues = getValues()
+          const hasStartedEnteringDetails = [
+            currentValues.fullName,
+            currentValues.email,
+            currentValues.phone,
+            currentValues.addressLine1,
+            currentValues.addressLine2,
+            currentValues.city,
+            currentValues.state,
+            currentValues.pincode,
+            currentValues.notes,
+            currentValues.buyerBusinessName,
+            currentValues.buyerGstin,
+          ].some((value) => Boolean(value?.trim()))
+          if (!hasStartedEnteringDetails) applySavedAddress(defaultAddress, user.email ?? '')
+        }
+      } catch (loadError) {
+        if (cancelled) return
+        console.error('Checkout saved addresses load failed:', loadError)
+        setSavedAddressError('We could not load your saved addresses. You can still enter your delivery details below.')
+      } finally {
+        if (!cancelled) setAddressesLoaded(true)
+      }
+    }
+
+    void loadSavedAddresses()
+    return () => {
+      cancelled = true
+    }
+  }, [applySavedAddress, getValues])
 
   useEffect(() => {
     if (items.length === 0 && !orderSubmitted.current) router.replace('/cart')
@@ -123,6 +202,61 @@ export default function CheckoutPage() {
                     <Truck size={20} className="text-green-primary" />
                     Delivery Details
                   </h2>
+                  {savedAddressError && (
+                    <p role="status" className="mb-5 rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                      {savedAddressError}
+                    </p>
+                  )}
+                  {!addressesLoaded && (
+                    <p role="status" className="mb-5 text-sm text-green-secondary">Checking for saved addresses…</p>
+                  )}
+                  {addressesLoaded && savedAddresses.length > 0 && (
+                    <fieldset className="mb-6 border-b border-silver pb-5">
+                      <legend className="text-sm font-semibold text-navy-dark">Choose a saved address</legend>
+                      <p className="mb-3 mt-1 text-xs leading-5 text-green-secondary">
+                        Your default address is selected automatically. You can change the selection or edit any details below.
+                      </p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {savedAddresses.map((address) => (
+                          <label
+                            key={address.id}
+                            className={`flex min-w-0 cursor-pointer gap-3 rounded border p-3 transition-colors ${
+                              selectedAddressId === address.id
+                                ? 'border-green-primary bg-green-50'
+                                : 'border-silver hover:border-green-light'
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="savedAddress"
+                              value={address.id}
+                              checked={selectedAddressId === address.id}
+                              onChange={() => applySavedAddress(address)}
+                              className="mt-1 h-4 w-4 shrink-0 accent-[#1A4731]"
+                            />
+                            <span className="min-w-0 text-sm">
+                              <span className="flex flex-wrap items-center gap-2 font-semibold text-navy-dark">
+                                {address.name}
+                                {address.is_default && (
+                                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-green-primary">
+                                    Default
+                                  </span>
+                                )}
+                              </span>
+                              <span className="mt-1 block break-words text-xs leading-5 text-green-secondary">
+                                {[address.line1, address.line2, `${address.city}, ${address.state} ${address.pincode}`]
+                                  .filter(Boolean)
+                                  .join(', ')}
+                              </span>
+                              {address.phone && (
+                                <span className="mt-1 block text-xs text-green-secondary">{address.phone}</span>
+                              )}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
                   <div className="grid sm:grid-cols-2 gap-4">
                     {/* Full Name */}
                     <div className="sm:col-span-2">

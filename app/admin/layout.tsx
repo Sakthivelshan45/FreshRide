@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import AdminSidebar from '@/components/admin/AdminSidebar'
 import AdminTopBar from '@/components/admin/AdminTopBar'
+import { AdminNotificationsProvider } from '@/components/admin/notifications/NotificationsProvider'
 import type { AdminRole } from '@/lib/admin/authorization'
 
 function getMetadataAvatarUrl(userMetadata: unknown) {
@@ -87,12 +88,14 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         pendingRefunds={refundsResult.count ?? 0}
       />
       <main className="min-h-screen min-w-0 pt-14 lg:ml-60 lg:pt-0">
-        <AdminTopBar
-          adminName={adminName}
-          adminEmail={user.email ?? ''}
-          adminAvatarUrl={adminAvatarUrl}
-        />
-        {children}
+        <AdminNotificationsProvider>
+          <AdminTopBar
+            adminName={adminName}
+            adminEmail={user.email ?? ''}
+            adminAvatarUrl={adminAvatarUrl}
+          />
+          {children}
+        </AdminNotificationsProvider>
       </main>
     </div>
   )

@@ -162,23 +162,23 @@ export default function CookieConsent() {
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-black/70 p-3 sm:p-5">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-hidden bg-black/60 p-3 sm:p-5">
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="cookie-consent-title"
         tabIndex={-1}
-        className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-[1150px] overflow-x-hidden overflow-y-auto overscroll-contain rounded-sm bg-white px-5 py-6 text-navy-dark shadow-2xl focus:outline-none sm:max-h-[calc(100dvh-2.5rem)] sm:px-7 sm:py-7 lg:flex lg:min-h-[min(600px,90dvh)] lg:flex-col lg:justify-center"
+        className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-4xl overflow-x-hidden overflow-y-auto overscroll-contain rounded-2x1 bg-white px-5 py-5 text-navy-dark shadow-2xl focus:outline-none sm:max-h-[calc(100dvh-2.5rem)] sm:px-7 sm:py-6"
       >
-        <div className="mx-auto mb-6 flex flex-col items-center sm:mb-7">
+        <div className="mx-auto mb-4 flex flex-col items-center sm:mb-5">
           <Image
             src="/images/logo1.png"
             alt="Butterfly Fresh Ride"
-            width={112}
-            height={112}
+            width={80}
+            height={80}
             priority
-            className="h-[88px] w-[88px] object-contain"
+            className="h-16 w-16 object-contain"
           />
           <span className="mt-0.5 text-[10px] font-bold tracking-[0.2em] text-green-primary">
             BUTTERFLY FRESH RIDE
@@ -200,10 +200,10 @@ export default function CookieConsent() {
               </Link>
               .
             </p>
-            <p className="mt-6 text-left text-sm leading-6 text-navy-dark sm:mt-7 sm:text-base sm:leading-7">
+            <p className="mt-4 text-left text-sm leading-6 text-navy-dark sm:mt-5 sm:text-base sm:leading-7">
               You can accept all cookies, configure them, or reject their use below.
             </p>
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:mt-7 md:grid-cols-3 md:gap-5">
+            <div className="mt-5 grid grid-cols-1 gap-2 sm:mt-6 md:grid-cols-3">
               <button
                 type="button"
                 onClick={() => setSettingsView(true)}
