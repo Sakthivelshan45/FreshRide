@@ -142,6 +142,7 @@ export const adminProductSchema = z.object({
   product_content: productContentSchema.nullable().optional(),
   is_active: z.boolean(),
   price: z.number().finite().min(0).max(99999999.99),
+  cost_price: z.number().finite().min(0).max(99999999.99).nullable().optional(),
   compare_price: z.number().finite().min(0).max(99999999.99).nullable(),
   stock: z.number().int().min(0).max(2147483647),
   low_stock_threshold: z.number().int().min(0).max(2147483647),

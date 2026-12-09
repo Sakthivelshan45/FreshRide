@@ -213,6 +213,31 @@ body:has(.account-page-shell) {
   margin-top: auto;
 }
 
+@media (max-width: 639px) {
+  .account-page-shell {
+    position: relative;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100svh;
+    overflow: visible;
+  }
+
+  body:has(.account-page-shell) {
+    overflow: auto;
+  }
+
+  .account-page-main {
+    overflow: visible;
+  }
+
+  .account-page-content {
+    height: auto;
+    min-height: calc(100vh - 52px);
+    min-height: calc(100svh - 52px);
+    overflow: visible;
+  }
+}
+
 .account-butterfly-orbit-dot {
   animation: account-butterfly-orbit 14s linear infinite;
   transform-origin: 0 0;
@@ -256,6 +281,68 @@ body:has(.account-page-shell) {
   animation: delete-dialog-pop 150ms ease-out both;
 }
 
+.admin-team-chat-panel {
+  position: fixed;
+  z-index: 40;
+  right: 20px;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  display: flex;
+  width: min(380px, calc(100vw - 40px));
+  height: min(560px, calc(100dvh - 160px));
+  flex-direction: column;
+  transform: translateY(12px) scale(0.98);
+  border: 1px solid #DDE5DE;
+  border-radius: 18px;
+  background: white;
+  box-shadow: 0 18px 56px rgba(13, 37, 25, 0.24);
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 180ms ease, transform 180ms ease, visibility 180ms ease;
+}
+
+.admin-team-chat-panel[data-open='true'] {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+}
+
+.admin-team-chat-pulse {
+  position: relative;
+}
+
+.admin-team-chat-pulse::after {
+  position: absolute;
+  inset: -5px;
+  border: 2px solid rgba(200, 169, 110, 0.75);
+  border-radius: inherit;
+  content: '';
+  pointer-events: none;
+  animation: admin-team-chat-ring 1.8s ease-out infinite;
+}
+
+@keyframes admin-team-chat-ring {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.34);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 639px) {
+  .admin-team-chat-panel {
+    inset: 56px 0 calc(88px + env(safe-area-inset-bottom));
+    width: 100%;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .account-butterfly-float {
     animation: none;
@@ -273,9 +360,41 @@ body:has(.account-page-shell) {
     animation: none;
   }
 
+  .admin-team-chat-panel {
+    transition: none;
+  }
+
+  .admin-team-chat-pulse::after {
+    animation: none;
+  }
+
   .pdp-scroll-reveal {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
+  }
+}
+@keyframes sales-map-ripple {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.65);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(3);
+  }
+}
+
+.sales-map-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sales-map-ripple 1.8s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sales-map-ripple {
+    animation: none;
+    display: none;
   }
 }

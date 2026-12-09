@@ -89,6 +89,32 @@ export interface Database {
           },
         ]
       }
+      product_variant_costs: {
+        Row: {
+          variant_id: string
+          cost_price: number
+          updated_at: string
+        }
+        Insert: {
+          variant_id: string
+          cost_price: number
+          updated_at?: string
+        }
+        Update: {
+          variant_id?: string
+          cost_price?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'product_variant_costs_variant_id_fkey'
+            columns: ['variant_id']
+            isOneToOne: true
+            referencedRelation: 'product_variants'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       product_images: {
         Row: {
           id: string
@@ -125,6 +151,26 @@ export interface Database {
           active?: boolean
         }
         Update: Partial<Database['public']['Tables']['service_pincodes']['Insert']>
+        Relationships: []
+      }
+      pincode_geo: {
+        Row: {
+          pincode: string
+          city: string | null
+          district: string | null
+          state: string
+          lat: number
+          lng: number
+        }
+        Insert: {
+          pincode: string
+          city?: string | null
+          district?: string | null
+          state: string
+          lat: number
+          lng: number
+        }
+        Update: Partial<Database['public']['Tables']['pincode_geo']['Insert']>
         Relationships: []
       }
       profiles: {
@@ -671,6 +717,45 @@ export interface Database {
         Update: Partial<Database['public']['Tables']['admin_notifications']['Insert']>
         Relationships: []
       }
+      direct_messages: {
+        Row: {
+          id: string
+          sender_id: string
+          recipient_id: string
+          sender_name: string
+          body: string
+          created_at: string
+          read_at: string | null
+        }
+        Insert: {
+          id?: string
+          sender_id?: string
+          recipient_id: string
+          sender_name?: string
+          body: string
+          created_at?: string
+          read_at?: string | null
+        }
+        Update: {
+          read_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'direct_messages_sender_id_fkey'
+            columns: ['sender_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'direct_messages_recipient_id_fkey'
+            columns: ['recipient_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       testimonials: {
         Row: {
           id: string
@@ -782,13 +867,37 @@ export interface Database {
         }
         Relationships: []
       }
+      admin_sales_map_orders: {
+        Row: {
+          id: string
+          created_at: string
+          city: string | null
+          district: string | null
+          state: string | null
+          lat: number | null
+          lng: number | null
+          total_amount: number
+          units: number
+          order_type: 'B2B' | 'B2C'
+          products: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      is_team_member: {
+        Args: { p_uid: string }
+        Returns: boolean
+      }
       current_admin_role: {
         Args: Record<string, never>
         Returns: string | null
       }
       confirm_order_and_decrement_stock: {
+        Args: { p_order_id: string; p_actor_id: string }
+        Returns: string
+      }
+      admin_mark_cod_order_paid: {
         Args: { p_order_id: string; p_actor_id: string }
         Returns: string
       }

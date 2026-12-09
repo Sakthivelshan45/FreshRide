@@ -6,7 +6,7 @@ export default function AdminFlightPass() {
   return (
     <section
       aria-labelledby="admin-flight-pass-title"
-      className="grid grid-cols-[1.55fr_0.85fr] overflow-hidden rounded-xl border border-[#D5E1D8] bg-[#1A4731] shadow-[0_10px_28px_rgba(26,71,49,0.10)] sm:grid-cols-[1.6fr_1fr] md:min-h-[205px] md:grid-cols-[1.7fr_1fr]"
+      className="grid grid-cols-1 overflow-hidden rounded-xl border border-[#D5E1D8] bg-[#1A4731] shadow-[0_10px_28px_rgba(26,71,49,0.10)] sm:grid-cols-[1.6fr_1fr] md:min-h-[205px] md:grid-cols-[1.7fr_1fr]"
     >
       <div className="flex flex-col items-start justify-center bg-[#1A4731] px-3 py-3 sm:px-8 sm:py-7">
         <div className="flex flex-wrap items-center gap-1.5 text-[7px] font-bold uppercase tracking-[0.08em] text-[#C7D8CC] sm:text-[9px] sm:tracking-[0.16em]">

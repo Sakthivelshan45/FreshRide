@@ -60,7 +60,10 @@ const navGroups = [
   },
   {
     label: 'Reports',
-    items: [{ href: '/admin/reports', icon: BarChart3, label: 'GST reports', ownerOnly: true }],
+    items: [
+      { href: '/admin/sales-map', icon: MapPin, label: 'Sales map' },
+      { href: '/admin/reports', icon: BarChart3, label: 'GST reports', ownerOnly: true },
+    ],
   },
   {
     label: 'Configuration',

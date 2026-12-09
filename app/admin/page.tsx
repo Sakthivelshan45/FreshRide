@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import AdminDashboard, { type DashboardOrder, type DashboardProduct } from '@/components/admin/AdminDashboard'
 import {
+  estimateGrossProfit,
   getDashboardDateRange,
   isRevenueOrder,
   type RevenueOrder,
@@ -14,9 +15,11 @@ export const dynamic = 'force-dynamic'
 
 const PAGE_SIZE = 1000
 const ORDER_QUERY_FIELDS =
-  'id, order_number, customer_name, customer_phone, total, status, fulfillment_status, payment_method, created_at'
+  'id, order_number, customer_name, customer_phone, subtotal, discount, total, status, fulfillment_status, payment_method, created_at'
 
 type OrderSummary = RevenueOrder & {
+  subtotal: number
+  discount: number
   order_number: string
   customer_name: string
   customer_phone: string
@@ -117,11 +120,12 @@ export default async function AdminDashboardPage({
 
   const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('full_name, is_admin, is_active')
+    .select('full_name, is_admin, is_active, admin_role')
     .eq('id', user.id)
     .single()
 
   if (profileError || !profile?.is_admin || !profile.is_active) redirect('/account')
+  const canViewProfit = (profile.admin_role ?? 'owner') === 'owner'
 
   const supabaseAdmin = createAdminClient()
   const todayInIndia = new Intl.DateTimeFormat('en-CA', {
@@ -134,6 +138,7 @@ export default async function AdminDashboardPage({
     periodOrders,
     { data: recentData, error: recentError },
     { data: productsData, error: productsError },
+    { data: costData, error: costError },
     { count: pendingOrderCount, error: pendingError },
     { count: activeProductCount, error: activeProductError },
     { count: followUpsDueToday, error: followUpsError },
@@ -148,6 +153,12 @@ export default async function AdminDashboardPage({
       .from('products')
       .select('id, name, slug, is_active, product_variants(id, name, price, stock, low_stock_threshold, is_active), product_images(url, alt, is_primary)')
       .order('created_at', { ascending: false }),
+    canViewProfit
+      ? supabaseAdmin.from('product_variant_costs').select('variant_id, cost_price')
+      : Promise.resolve({
+          data: [] as { variant_id: string; cost_price: number }[],
+          error: null,
+        }),
     supabaseAdmin.from('orders').select('id', { count: 'exact', head: true }).eq('fulfillment_status', 'pending'),
     supabaseAdmin.from('products').select('id', { count: 'exact', head: true }).eq('is_active', true),
     supabaseAdmin.from('business_enquiries').select('id', { count: 'exact', head: true })
@@ -161,6 +172,10 @@ export default async function AdminDashboardPage({
   if (productsError) {
     console.error('Admin dashboard product overview load failed:', productsError)
     throw new Error('Could not load the product overview.')
+  }
+  if (costError) {
+    console.error('Admin dashboard product cost load failed:', costError)
+    throw new Error('Could not load profit analytics.')
   }
   if (pendingError) {
     console.error('Admin dashboard pending order count failed:', pendingError)
@@ -204,7 +219,13 @@ export default async function AdminDashboardPage({
     const date = new Date(`${dateRange.from}T00:00:00Z`)
     date.setUTCDate(date.getUTCDate() + index * bucketSize)
     const key = date.toISOString().slice(0, 10)
-    return { date: key, label: getDateLabel(key, dateRange.dayCount), revenue: 0, orders: 0 }
+    return {
+      date: key,
+      label: getDateLabel(key, dateRange.dayCount),
+      revenue: 0,
+      orders: 0,
+      estimatedProfit: 0,
+    }
   })
 
   for (const order of currentOrders) {
@@ -242,14 +263,21 @@ export default async function AdminDashboardPage({
     }
   }
 
-  const eligibleOrderIds = currentRevenueOrders.map((order) => order.id)
+  const currentRevenueOrderIds = new Set(currentRevenueOrders.map((order) => order.id))
+  const revenueOrders = [...currentRevenueOrders, ...previousRevenueOrders]
+  const eligibleOrderIds = (canViewProfit ? revenueOrders : currentRevenueOrders).map((order) => order.id)
   const productSales = new Map<string, number>()
+  const itemsByOrder = new Map<string, Array<{
+    variant_id: string | null
+    quantity: number
+    total_price: number
+  }>>()
   for (let offset = 0; offset < eligibleOrderIds.length; offset += 100) {
     const ids = eligibleOrderIds.slice(offset, offset + 100)
     for (let itemOffset = 0; ; itemOffset += PAGE_SIZE) {
       const { data, error } = await supabaseAdmin
         .from('order_items')
-        .select('order_id, variant_id, product_name, quantity')
+        .select('order_id, variant_id, product_name, quantity, total_price')
         .in('order_id', ids)
         .range(itemOffset, itemOffset + PAGE_SIZE - 1)
 
@@ -259,14 +287,64 @@ export default async function AdminDashboardPage({
       }
 
       for (const item of data) {
-        const productId = item.variant_id ? productByVariant.get(item.variant_id) : undefined
-        if (productId) {
-          productSales.set(productId, (productSales.get(productId) ?? 0) + item.quantity)
+        if (currentRevenueOrderIds.has(item.order_id)) {
+          const productId = item.variant_id ? productByVariant.get(item.variant_id) : undefined
+          if (productId) {
+            productSales.set(productId, (productSales.get(productId) ?? 0) + item.quantity)
+          }
         }
+        const orderItems = itemsByOrder.get(item.order_id) ?? []
+        orderItems.push({
+          variant_id: item.variant_id,
+          quantity: item.quantity,
+          total_price: Number(item.total_price ?? 0),
+        })
+        itemsByOrder.set(item.order_id, orderItems)
       }
       if (data.length < PAGE_SIZE) break
     }
   }
+
+  const costsByVariant = new Map((costData ?? []).map((cost) => [cost.variant_id, Number(cost.cost_price)]))
+  const profitByOrder = new Map(revenueOrders.map((order) => [
+    order.id,
+    estimateGrossProfit(
+      { subtotal: Number(order.subtotal ?? 0), discount: Number(order.discount ?? 0) },
+      itemsByOrder.get(order.id) ?? [],
+      costsByVariant
+    ),
+  ]))
+  for (const order of currentRevenueOrders) {
+    const date = getDateKey(order.created_at)
+    const dayIndex = Math.floor(
+      (new Date(`${date}T00:00:00Z`).getTime() - new Date(`${dateRange.from}T00:00:00Z`).getTime()) /
+        86_400_000
+    )
+    const bucket = buckets[Math.floor(dayIndex / bucketSize)]
+    if (bucket) bucket.estimatedProfit += profitByOrder.get(order.id)?.profit ?? 0
+  }
+  const currentProfitCoverage = currentRevenueOrders.reduce((coverage, order) => {
+    const estimate = profitByOrder.get(order.id)
+    return {
+      profit: coverage.profit + (estimate?.profit ?? 0),
+      costedUnits: coverage.costedUnits + (estimate?.costedUnits ?? 0),
+      totalUnits: coverage.totalUnits + (estimate?.totalUnits ?? 0),
+    }
+  }, { profit: 0, costedUnits: 0, totalUnits: 0 })
+  const previousEstimatedProfit = previousRevenueOrders.reduce(
+    (total, order) => total + (profitByOrder.get(order.id)?.profit ?? 0),
+    0
+  )
+  const previousProfitCoverage = previousRevenueOrders.reduce(
+    (coverage, order) => {
+      const estimate = profitByOrder.get(order.id)
+      return {
+        costedUnits: coverage.costedUnits + (estimate?.costedUnits ?? 0),
+        totalUnits: coverage.totalUnits + (estimate?.totalUnits ?? 0),
+      }
+    },
+    { costedUnits: 0, totalUnits: 0 }
+  )
 
   const dashboardProducts: DashboardProduct[] = products.map((product) => {
     const primaryImage = product.product_images.find((image) => image.is_primary) ?? product.product_images[0]
@@ -319,8 +397,13 @@ export default async function AdminDashboardPage({
       products={dashboardProducts}
       chart={buckets}
       dateRange={dateRange}
+      canViewProfit={canViewProfit}
       currentRevenue={currentRevenue}
       previousRevenue={previousRevenue}
+      currentEstimatedProfit={currentProfitCoverage.costedUnits > 0 ? currentProfitCoverage.profit : null}
+      previousEstimatedProfit={previousProfitCoverage.costedUnits > 0 ? previousEstimatedProfit : null}
+      profitCostedUnits={currentProfitCoverage.costedUnits}
+      profitTotalUnits={currentProfitCoverage.totalUnits}
       currentOrderCount={currentOrders.length}
       previousOrderCount={previousOrders.length}
       pendingOrderCount={pendingOrderCount ?? 0}

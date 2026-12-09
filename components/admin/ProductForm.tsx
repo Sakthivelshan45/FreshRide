@@ -26,7 +26,7 @@ export type AdminProductFormProduct = {
   short_description: string | null; description: string | null
   is_active: boolean; category: string | null; feature_tags: string[] | null
   product_content: Json | null
-  product_variants: { price: number; compare_price: number | null; stock: number; low_stock_threshold: number | null; is_active: boolean }[]
+  product_variants: { id?: string; price: number; cost_price?: number | null; compare_price: number | null; stock: number; low_stock_threshold: number | null; is_active: boolean }[]
   product_images?: { id: string; url: string; alt: string | null; is_primary: boolean; sort_order: number }[]
 }
 
@@ -175,7 +175,13 @@ function ContentListEditor<T extends object>({
 const inputClass = 'w-full border border-silver px-4 py-2.5 text-sm focus:outline-none focus:border-green-primary bg-white'
 const labelClass = 'block text-xs font-semibold text-navy-dark mb-1.5 uppercase tracking-wide'
 
-export default function ProductForm({ product }: { product?: AdminProductFormProduct }) {
+export default function ProductForm({
+  product,
+  canEditCosts = false,
+}: {
+  product?: AdminProductFormProduct
+  canEditCosts?: boolean
+}) {
   const router = useRouter()
   const isEdit = !!product
   const variant = product?.product_variants?.[0]
@@ -212,6 +218,7 @@ export default function ProductForm({ product }: { product?: AdminProductFormPro
     feature_tags: product?.feature_tags?.join(', ') ?? '',
     is_active: product?.is_active ?? true,
     price: variant?.price ?? 0,
+    cost_price: variant?.cost_price == null ? '' : String(variant.cost_price),
     compare_price: variant?.compare_price ?? '',
     stock: variant?.stock ?? 0,
     low_stock_threshold: variant?.low_stock_threshold ?? 10,
@@ -347,6 +354,7 @@ export default function ProductForm({ product }: { product?: AdminProductFormPro
         product_content: getProductContent(content),
         feature_tags: form.feature_tags.split(',').map(t => t.trim()).filter(Boolean),
         price: Number(form.price),
+        ...(canEditCosts ? { cost_price: form.cost_price === '' ? null : Number(form.cost_price) } : {}),
         compare_price: form.compare_price ? Number(form.compare_price) : null,
         stock: Number(form.stock),
         low_stock_threshold: Number(form.low_stock_threshold),
@@ -569,7 +577,7 @@ export default function ProductForm({ product }: { product?: AdminProductFormPro
       {/* Pricing & Stock */}
       <div className="bg-white border border-silver p-6 space-y-4">
         <h2 className="font-medium text-navy-dark border-b border-silver pb-3">Pricing & Stock</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <label className={labelClass}>Price (₹) *</label>
             <input type="number" min="0" step="0.01" value={form.price} onChange={e => set('price', e.target.value)}
@@ -581,6 +589,12 @@ export default function ProductForm({ product }: { product?: AdminProductFormPro
             <input type="number" min="0" step="0.01" value={form.compare_price} onChange={e => set('compare_price', e.target.value)}
               className={inputClass} placeholder="Optional strike-through price" />
           </div>
+          {canEditCosts && <div>
+            <label className={labelClass}>Purchase cost (₹)</label>
+            <input type="number" min="0" step="0.01" value={form.cost_price} onChange={e => set('cost_price', e.target.value)}
+              className={inputClass} placeholder="Needed for profit estimates" />
+            <p className="mt-1 text-[11px] text-green-secondary">Current cost per unit; historical profit is approximate.</p>
+          </div>}
           <div>
             <label className={labelClass}>Stock (units)</label>
             <input type="number" min="0" value={form.stock} onChange={e => set('stock', e.target.value)}

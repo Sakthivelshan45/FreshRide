@@ -92,6 +92,7 @@ In Supabase Authentication → URL Configuration, set the production Site URL an
 | Route | Description |
 |---|---|
 | `/admin` | Dashboard |
+| `/admin/sales-map` | Live paid-order map by Indian state and city |
 | `/admin/products` | Product management |
 | `/admin/orders` | Order management |
 | `/admin/enquiries` | B2B enquiry inbox |
@@ -105,6 +106,50 @@ For a new database, run migrations `001_initial.sql` through
 existing database that has already applied migration 004, apply migration 005.
 The Razorpay order routes use the service-role key for writes; browser clients
 can read only their own orders and order items.
+
+### Live Sales Map
+
+Apply `supabase/migrations/033_admin_sales_map.sql` after the existing
+migrations. It creates the admin-only `pincode_geo` table, a minimal sales-map
+view, and private Realtime broadcasts containing only order IDs when orders
+become paid or leave the paid, non-cancelled, non-refunded set. The existing
+schema stores payment state in `orders.status` (renamed from `payment_status`
+by migration 005); B2B/B2C is derived from the order's business name or GSTIN.
+
+Seed postal locations once after setting `NEXT_PUBLIC_SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` in `.env.local`:
+
+```bash
+npm run seed:pincode-geo
+```
+
+The script downloads GeoNames' open India postal-code archive and upserts
+pincode, city, district, state, and approximate coordinates. GeoNames data is
+provided under CC BY 3.0; map boundaries are from India Map Hub under CC BY 4.0,
+based on DataMeet India and Natural Earth.
+
+To test a live update locally, open `/admin/sales-map` as an active admin and
+change a non-cancelled test order from `created` to `paid` in the local
+development database. For example:
+
+```sql
+UPDATE public.orders
+SET status = 'paid'
+WHERE id = '<test-order-uuid>'
+  AND status = 'created'
+  AND fulfillment_status NOT IN ('cancelled', 'refunded');
+```
+
+The private Realtime event should add the order to the map and live feed. Use
+only a local/test order for this check. The development-only **Demo data**
+toggle adds sample cities in the browser without writing to Supabase.
+
+To record cash collected for a COD order, apply
+`supabase/migrations/034_admin_mark_cod_paid.sql`. In **Admin → Orders**, expand
+an unpaid COD order and choose **Mark paid** only after cash has been collected.
+The action is admin-authorized, rejects cancelled/refunded and non-COD orders,
+updates the order and activity log atomically, and broadcasts the paid status
+to the sales map.
 
 ### Razorpay Webhook
 

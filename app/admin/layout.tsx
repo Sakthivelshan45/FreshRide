@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import AdminSidebar from '@/components/admin/AdminSidebar'
 import AdminTopBar from '@/components/admin/AdminTopBar'
+import TeamChatDM from '@/components/admin/TeamChatDM'
 import { AdminNotificationsProvider } from '@/components/admin/notifications/NotificationsProvider'
 import type { AdminRole } from '@/lib/admin/authorization'
 
@@ -39,6 +40,45 @@ async function loadAdminAvatarUrl(
   }
 
   return getMetadataAvatarUrl(userMetadata)
+}
+
+async function loadTeamAvatarUrls(
+  supabaseAdmin: ReturnType<typeof createAdminClient>,
+  currentUserId: string
+) {
+  const { data: profiles, error: profilesError } = await supabaseAdmin
+    .from('profiles')
+    .select('id, avatar_path')
+    .eq('is_admin', true)
+    .eq('is_active', true)
+    .neq('id', currentUserId)
+    .or('admin_role.in.(owner,staff),admin_role.is.null')
+
+  if (profilesError) {
+    console.error('Team chat avatar profiles could not be loaded:', profilesError)
+    return {}
+  }
+
+  const signedUrls = await Promise.all((profiles ?? []).map(async (profile) => {
+    if (!profile.avatar_path) return null
+    const { data, error } = await supabaseAdmin
+      .storage
+      .from('profile-avatars')
+      .createSignedUrl(profile.avatar_path, 60 * 60)
+
+    if (error) {
+      console.error(`Team chat avatar URL could not be created for ${profile.id}:`, error)
+      return null
+    }
+
+    return [profile.id, data.signedUrl] as const
+  }))
+
+  const avatarUrls: Record<string, string> = {}
+  for (const signedUrl of signedUrls) {
+    if (signedUrl) avatarUrls[signedUrl[0]] = signedUrl[1]
+  }
+  return avatarUrls
 }
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -78,6 +118,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     user.email?.split('@')[0] ||
     'Admin'
   const adminRole: AdminRole = profile.admin_role ?? 'owner'
+  const teamAvatarUrls = adminRole === 'owner' || adminRole === 'staff'
+    ? await loadTeamAvatarUrls(supabaseAdmin, user.id)
+    : {}
 
   return (
     <div className="min-h-screen bg-[#F4F7F5] font-sans">
@@ -87,7 +130,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         newEnquiries={enquiriesResult.count ?? 0}
         pendingRefunds={refundsResult.count ?? 0}
       />
-      <main className="min-h-screen min-w-0 pt-14 lg:ml-60 lg:pt-0">
+      <main className="min-h-screen min-w-0 pb-[88px] pt-14 lg:ml-60 lg:pt-0">
         <AdminNotificationsProvider>
           <AdminTopBar
             adminName={adminName}
@@ -97,6 +140,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           {children}
         </AdminNotificationsProvider>
       </main>
+      {(adminRole === 'owner' || adminRole === 'staff') && <TeamChatDM avatarUrls={teamAvatarUrls} />}
     </div>
   )
 }

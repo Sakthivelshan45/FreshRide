@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { usePathname } from 'next/navigation'
@@ -81,6 +81,7 @@ export default function AdminTopBar({
   const [searchOpen, setSearchOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
+  const profileMenuRef = useRef<HTMLDivElement>(null)
   const { showToast, toast } = useAdminRealtimeToast()
   const searchTerm = search.trim()
   const activeSearchState = searchState.term === searchTerm ? searchState : null
@@ -138,6 +139,19 @@ export default function AdminTopBar({
     setNotificationsOpen(open)
     if (open) setProfileOpen(false)
   }, [])
+
+  useEffect(() => {
+    if (!profileOpen) return
+
+    function closeProfileOnOutsidePointer(event: PointerEvent) {
+      if (event.target instanceof Node && !profileMenuRef.current?.contains(event.target)) {
+        setProfileOpen(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', closeProfileOnOutsidePointer)
+    return () => document.removeEventListener('pointerdown', closeProfileOnOutsidePointer)
+  }, [profileOpen])
 
   return (
     <>
@@ -209,7 +223,7 @@ export default function AdminTopBar({
         <div className="relative ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
           <NotificationBell open={notificationsOpen} onOpenChange={handleNotificationsOpenChange} />
 
-          <div className="relative">
+          <div ref={profileMenuRef} className="relative">
             <button
               type="button"
               onClick={() => {

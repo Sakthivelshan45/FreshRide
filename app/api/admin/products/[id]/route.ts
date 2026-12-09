@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { adminProductSchema } from '@/lib/validations/schemas'
 import { z } from 'zod'
 import { STOCK_ADJUSTMENT_REASONS } from '@/lib/inventory/constants'
+import { saveProductVariantCost } from '@/lib/admin/product-costs'
 
 const productIdSchema = z.string().guid()
 const productVisibilitySchema = z.object({ is_active: z.boolean() }).strict()
@@ -23,7 +24,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const { data: profile } = await supabase.from('profiles').select('is_admin, is_active').eq('id', user.id).single()
+  const { data: profile } = await supabase.from('profiles').select('is_admin, is_active, admin_role').eq('id', user.id).single()
   if (!profile?.is_admin || !profile.is_active) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
   const supabaseAdmin = createAdminClient()
@@ -86,7 +87,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     )
   }
 
-  const { name, slug, short_description, description, category, feature_tags, product_content, is_active, price, compare_price, stock, low_stock_threshold, hsn_code, gst_rate_percent, image_url, images } = parsed.data
+  if (parsed.data.cost_price !== undefined && (profile.admin_role ?? 'owner') !== 'owner') {
+    return NextResponse.json({ error: 'Owner access is required to manage product costs.' }, { status: 403 })
+  }
+
+  const { name, slug, short_description, description, category, feature_tags, product_content, is_active, price, cost_price, compare_price, stock, low_stock_threshold, hsn_code, gst_rate_percent, image_url, images } = parsed.data
 
   let currentImages: { id: string }[] = []
   if (images !== undefined) {
@@ -154,6 +159,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       return NextResponse.json({ error: 'Could not update product variant.' }, { status: 500 })
     }
 
+    if (cost_price !== undefined) {
+      const { error: costError } = await saveProductVariantCost(supabaseAdmin, variant.id, cost_price)
+      if (costError) {
+        console.error('Product cost update failed:', costError)
+        return NextResponse.json({ error: 'Product was updated, but its cost could not be saved.' }, { status: 500 })
+      }
+    }
+
     const stockDelta = stock - variant.stock
     if (stockDelta !== 0) {
       const { error: stockError } = await supabase.rpc('adjust_stock', {
@@ -185,6 +198,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (variantError || !newVariant) {
       console.error('Product variant insert failed:', variantError)
       return NextResponse.json({ error: 'Could not create product variant.' }, { status: 500 })
+    }
+
+    if (cost_price !== undefined) {
+      const { error: costError } = await saveProductVariantCost(supabaseAdmin, newVariant.id, cost_price)
+      if (costError) {
+        console.error('Product cost insert failed:', costError)
+        return NextResponse.json({ error: 'Product was updated, but its cost could not be saved.' }, { status: 500 })
+      }
     }
 
     if (stock > 0) {

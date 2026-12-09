@@ -108,7 +108,7 @@ export default async function AccountPage({
             <h2 id="your-account-title" className="eyebrow text-[9px] tracking-[0.16em]">
               YOUR ACCOUNT
             </h2>
-            <nav aria-label="Account navigation" className="mt-1.5 grid grid-cols-2 gap-2 sm:mt-2 sm:grid-cols-3 sm:gap-3">
+            <nav aria-label="Account navigation" className="mt-1.5 grid grid-cols-1 gap-2 sm:mt-2 sm:grid-cols-3 sm:gap-3">
               {[
                 { icon: User, label: 'Profile', desc: 'Manage your personal details', href: '/account/profile' },
                 { icon: ShoppingBag, label: 'My Orders', desc: 'View your order history', href: '/account/orders' },

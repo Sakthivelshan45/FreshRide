@@ -9,6 +9,7 @@ import {
 } from 'framer-motion'
 import {
   ArrowRight,
+  Banknote,
   CalendarDays,
   ChevronDown,
   ChevronRight,
@@ -24,6 +25,7 @@ import {
 import type { Database } from '@/types/database'
 import type { OrderExportFilters } from '@/lib/admin/orders-export'
 import { getOrderExportDateBounds } from '@/lib/admin/orders-export'
+import { canMarkCodOrderPaid } from '@/lib/admin/cod-payment'
 import { formatPrice } from '@/lib/utils/helpers'
 import { createClient } from '@/lib/supabase/client'
 import { useRealtimeTable, type AdminRealtimeChange, type AdminRealtimeListener } from '@/lib/hooks/useRealtimeTable'
@@ -669,6 +671,47 @@ export default function OrdersLiveView({
     }
   }
 
+  const markCodOrderPaid = async (order: AdminOrder) => {
+    if (!canMarkCodOrderPaid(order)) return
+
+    const confirmed = window.confirm(
+      `Confirm that ${formatPrice(Number(order.total))} was collected in cash for order #${order.order_number}? This will mark the order paid.`
+    )
+    if (!confirmed) return
+
+    setUpdatingOrderId(order.id)
+    setActionFeedback(null)
+    try {
+      const response = await fetchAdminMutation(`/api/admin/orders/${order.id}/mark-paid`, {
+        method: 'POST',
+      }, {
+        title: 'COD payment recorded',
+        description: `Order #${order.order_number} is now marked paid.`,
+      })
+      const result = await response.json() as { error?: string; status?: string }
+      if (!response.ok || result.status !== 'paid') {
+        throw new Error(result.error ?? 'Could not mark this COD order as paid.')
+      }
+
+      setOrders((current) => current.map((existing) => existing.id === order.id
+        ? { ...existing, status: 'paid', payment_status: 'paid' }
+        : existing))
+      setActionFeedback({
+        orderId: order.id,
+        message: 'Cash payment recorded. Order marked paid.',
+        error: false,
+      })
+    } catch (error) {
+      setActionFeedback({
+        orderId: order.id,
+        message: error instanceof Error ? error.message : 'Could not mark this COD order as paid.',
+        error: true,
+      })
+    } finally {
+      setUpdatingOrderId(null)
+    }
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <section aria-label="Order management">
@@ -771,6 +814,7 @@ export default function OrdersLiveView({
               {visibleOrders.map((order, index) => {
                 const expanded = expandedOrderId === order.id
                 const action = NEXT_ACTIONS[order.fulfillment_status]
+                const canMarkCodPaid = canMarkCodOrderPaid(order)
                 const destination = [
                   getAddressValue(order.shipping_address, 'city'),
                   getAddressValue(order.shipping_address, 'state'),
@@ -901,6 +945,19 @@ export default function OrdersLiveView({
                                   </button>
                                 ) : (
                                   <span className="text-sm text-green-secondary">No further status action</span>
+                                )}
+                                {canMarkCodPaid && (
+                                  <button
+                                    type="button"
+                                    onClick={() => markCodOrderPaid(order)}
+                                    disabled={updatingOrderId === order.id}
+                                    className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-[#CBD7CE] bg-white px-4 py-2 text-sm font-semibold text-[#1F4D3A] transition hover:bg-[#F3F7F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B52] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70 md:w-auto"
+                                  >
+                                    {updatingOrderId === order.id
+                                      ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                                      : <Banknote size={15} aria-hidden="true" />}
+                                    {updatingOrderId === order.id ? 'Recording payment…' : 'Mark paid'}
+                                  </button>
                                 )}
                                 {shippingOrderId === order.id && (
                                   <ShippingForm

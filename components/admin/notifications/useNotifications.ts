@@ -14,8 +14,8 @@ import {
 } from '@/lib/admin/notification-meta'
 
 const PAGE_SIZE = 20
-const REALTIME_FALLBACK_MS = 30_000
-const REALTIME_START_TIMEOUT_MS = 10_000
+const REALTIME_FALLBACK_MS = 1_000
+const REALTIME_START_TIMEOUT_MS = 1_000
 
 type NotificationPage = {
   notifications: AdminNotification[]
@@ -182,6 +182,7 @@ export function useNotifications() {
     let realtimeStartTimeout: number | null = null
     let channel: RealtimeChannel | null = null
     let realtimeConnected = false
+    let pollRequestInFlight = false
     const controller = new AbortController()
     const supabase = createClient()
 
@@ -193,13 +194,22 @@ export function useNotifications() {
     }
     const startPolling = () => {
       if (!active || pollInterval !== null) return
-      console.info('Admin notification Realtime unavailable; polling every 30 seconds.')
-      void refreshLatest()
-      pollInterval = window.setInterval(() => void refreshLatest(), REALTIME_FALLBACK_MS)
+      console.info('Admin notification Realtime unavailable; polling every 1 second.')
+      void pollLatest()
+      pollInterval = window.setInterval(() => void pollLatest(), REALTIME_FALLBACK_MS)
+    }
+    const pollLatest = async () => {
+      if (!active || pollRequestInFlight) return
+      pollRequestInFlight = true
+      try {
+        await refreshLatest()
+      } finally {
+        pollRequestInFlight = false
+      }
     }
 
     const initialize = async () => {
-      await refresh(controller.signal)
+      void refresh(controller.signal)
       if (!active) return
 
       try {
@@ -236,6 +246,7 @@ export function useNotifications() {
                 realtimeStartTimeout = null
               }
               stopPolling()
+              void refreshLatest()
             } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
               startPolling()
             }
@@ -251,11 +262,23 @@ export function useNotifications() {
       }
     }
 
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible') void refreshLatest()
+    }
+    const handleFocusOrOnline = () => void refreshLatest()
+
+    document.addEventListener('visibilitychange', handleVisible)
+    window.addEventListener('focus', handleFocusOrOnline)
+    window.addEventListener('online', handleFocusOrOnline)
+
     void initialize()
     return () => {
       active = false
       controller.abort()
       stopPolling()
+      document.removeEventListener('visibilitychange', handleVisible)
+      window.removeEventListener('focus', handleFocusOrOnline)
+      window.removeEventListener('online', handleFocusOrOnline)
       if (realtimeStartTimeout !== null) window.clearTimeout(realtimeStartTimeout)
       if (channel) void supabase.removeChannel(channel)
     }

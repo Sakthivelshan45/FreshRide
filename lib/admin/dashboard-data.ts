@@ -19,6 +19,36 @@ export type RevenueOrder = {
   fulfillment_status: string
 }
 
+export type ProfitOrderItem = {
+  variant_id: string | null
+  quantity: number
+  total_price: number
+}
+
+export function estimateGrossProfit(
+  order: { subtotal: number; discount: number },
+  items: ProfitOrderItem[],
+  costsByVariant: ReadonlyMap<string, number>
+) {
+  let profit = 0
+  let costedUnits = 0
+  let totalUnits = 0
+
+  for (const item of items) {
+    totalUnits += item.quantity
+    const unitCost = item.variant_id ? costsByVariant.get(item.variant_id) : undefined
+    if (unitCost === undefined) continue
+
+    costedUnits += item.quantity
+    const discountShare = order.subtotal > 0
+      ? order.discount * item.total_price / order.subtotal
+      : 0
+    profit += item.total_price - discountShare - unitCost * item.quantity
+  }
+
+  return { profit, costedUnits, totalUnits }
+}
+
 function isDateKey(value: string | undefined): value is string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const date = new Date(`${value}T00:00:00Z`)

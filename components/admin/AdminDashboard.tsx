@@ -14,6 +14,7 @@ import {
   CircleDollarSign,
   Clock3,
   FileDown,
+  MapPin,
   Package,
   Search,
   ShoppingBag,
@@ -58,6 +59,7 @@ type ChartPoint = {
   label: string
   revenue: number
   orders: number
+  estimatedProfit: number
 }
 
 const ORDER_PAGE_SIZE = 8
@@ -132,12 +134,12 @@ function LineChart({
   formatValue,
 }: {
   title: string
-  metric: 'revenue' | 'orders'
+  metric: 'revenue' | 'orders' | 'estimatedProfit'
   points: ChartPoint[]
   color: string
   formatValue: (value: number) => string
 }) {
-  const valueLabel = metric === 'revenue' ? 'Revenue' : 'Orders'
+  const valueLabel = metric === 'orders' ? 'Orders' : metric === 'estimatedProfit' ? 'Estimated profit' : 'Revenue'
   const values = points.map((point) => point[metric])
   const total = values.reduce((sum, value) => sum + value, 0)
   const max = Math.max(...values, 0)
@@ -155,7 +157,7 @@ function LineChart({
   }).join(' ')
   const hasData = values.some((value) => value > 0)
   const axisFormat = (value: number) => new Intl.NumberFormat('en-IN', {
-    ...(metric === 'revenue' ? { style: 'currency' as const, currency: 'INR' } : {}),
+    ...(metric !== 'orders' ? { style: 'currency' as const, currency: 'INR' } : {}),
     notation: 'compact',
     maximumFractionDigits: 1,
   }).format(value)
@@ -165,7 +167,9 @@ function LineChart({
       <div className="flex items-start justify-between gap-4">
         <div>
           <h3 className="text-sm font-semibold text-[#183628]">{title}</h3>
-          <p className="mt-1 text-xs text-slate-500">{metric === 'revenue' ? 'Paid orders by order date' : 'Orders placed'}</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {metric === 'revenue' ? 'Paid orders by order date' : metric === 'orders' ? 'Orders placed' : 'Uses current product costs'}
+          </p>
         </div>
         <div className="text-right">
           <p className="text-xs font-medium text-slate-500">Selected period</p>
@@ -328,8 +332,13 @@ export default function AdminDashboard({
   products,
   chart,
   dateRange,
+  canViewProfit,
   currentRevenue,
   previousRevenue,
+  currentEstimatedProfit,
+  previousEstimatedProfit,
+  profitCostedUnits,
+  profitTotalUnits,
   currentOrderCount,
   previousOrderCount,
   pendingOrderCount,
@@ -342,8 +351,13 @@ export default function AdminDashboard({
   products: DashboardProduct[]
   chart: ChartPoint[]
   dateRange: DashboardDateRange
+  canViewProfit: boolean
   currentRevenue: number
   previousRevenue: number
+  currentEstimatedProfit: number | null
+  previousEstimatedProfit: number | null
+  profitCostedUnits: number
+  profitTotalUnits: number
   currentOrderCount: number
   previousOrderCount: number
   pendingOrderCount: number
@@ -382,8 +396,18 @@ export default function AdminDashboard({
 
   const exportSalesCsv = () => {
     const csvRows = [
-      ['Period starting', 'Paid revenue (INR)', 'Orders placed'],
-      ...chart.map((point) => [point.date, point.revenue.toFixed(2), String(point.orders)]),
+      [
+        'Period starting',
+        'Paid revenue (INR)',
+        'Orders placed',
+        ...(canViewProfit ? ['Estimated gross profit (INR)'] : []),
+      ],
+      ...chart.map((point) => [
+        point.date,
+        point.revenue.toFixed(2),
+        String(point.orders),
+        ...(canViewProfit ? [point.estimatedProfit.toFixed(2)] : []),
+      ]),
     ]
     const csv = csvRows
       .map((row) => row.map((value) => `"${value.replace(/"/g, '""')}"`).join(','))
@@ -412,7 +436,7 @@ export default function AdminDashboard({
           </div>
         </section>
 
-        <section aria-label="Store metrics" className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+        <section aria-label="Store metrics" className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           <StatCard
             label="Total revenue"
             value={formatPrice(currentRevenue)}
@@ -459,7 +483,47 @@ export default function AdminDashboard({
             accent="cyan"
             footer={<Link href="/admin/enquiries" className="text-xs font-medium text-[#1F4D3A] underline-offset-2 hover:underline">Review enquiries</Link>}
           />
+          {canViewProfit && (
+            <StatCard
+              label="Estimated gross profit"
+              value={currentEstimatedProfit === null ? '—' : formatPrice(currentEstimatedProfit)}
+              description="Add product costs to see estimates"
+              icon={CircleDollarSign}
+              accent="emerald"
+              footer={
+                <div className="space-y-1">
+                  {currentEstimatedProfit !== null && previousEstimatedProfit !== null && (
+                    <Trend current={currentEstimatedProfit} previous={previousEstimatedProfit} label="vs previous period" />
+                  )}
+                  <p className="text-xs text-slate-500">
+                    Cost entered for {profitCostedUnits.toLocaleString('en-IN')} of {profitTotalUnits.toLocaleString('en-IN')} units
+                  </p>
+                  {profitCostedUnits === 0 && (
+                    <Link href="/admin/products" className="text-xs font-medium text-[#1F4D3A] underline-offset-2 hover:underline">
+                      Enter product costs
+                    </Link>
+                  )}
+                </div>
+              }
+            />
+          )}
         </section>
+
+        <Link
+          href="/admin/sales-map"
+          className="group mb-6 flex items-center justify-between gap-4 rounded-2xl border border-[#D8E5DC] bg-white p-4 shadow-[0_2px_12px_rgba(20,50,35,0.055)] transition hover:border-[#9DB9A6] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F6B52] motion-reduce:transition-none sm:p-5"
+        >
+          <span className="flex min-w-0 items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EAF2EC] text-[#1F4D3A]">
+              <MapPin aria-hidden="true" size={20} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-[#183628]">Live Sales Map of India</span>
+              <span className="mt-1 block text-xs text-slate-500">Explore paid orders by state and city</span>
+            </span>
+          </span>
+          <ArrowRight aria-hidden="true" size={18} className="shrink-0 text-[#2F6B52] transition-transform group-hover:translate-x-1 motion-reduce:transition-none" />
+        </Link>
 
         <section aria-labelledby="sales-heading" className="mb-6">
           <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
@@ -467,6 +531,7 @@ export default function AdminDashboard({
               <h2 id="sales-heading" className="text-lg font-semibold text-[#183628]">Sales performance</h2>
               <p className="mt-1 text-xs text-slate-500">
                 Revenue is grouped by order date and excludes refunded or cancelled orders.
+                {canViewProfit && ' Profit is a rough estimate using current costs (not historical costs); it excludes uncosted units, shipping, fees, and overhead.'}
               </p>
             </div>
             <div className="flex items-center gap-3">
@@ -496,6 +561,15 @@ export default function AdminDashboard({
               color="#527DB2"
               formatValue={(value) => value.toLocaleString('en-IN')}
             />
+            {canViewProfit && (
+              <LineChart
+                title="Estimated gross profit"
+                metric="estimatedProfit"
+                points={chart}
+                color="#9A6B18"
+                formatValue={formatPrice}
+              />
+            )}
           </div>
         </section>
 
